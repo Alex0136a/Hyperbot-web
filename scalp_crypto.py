@@ -1935,6 +1935,43 @@ class ScalpEngine:
         except Exception:
             return None
 
+    def _rafale_obs(self, t, side, mode):
+        """v4.600 (MESURE SEULE, aucune decision n en depend) : etat des positions Scalp deja ouvertes DANS LE MEME SENS au moment d une ouverture.
+        n = positions ouvertes (hors t), n120 = ouvertes depuis moins de 2 min (meme rafale), age_lead_s = age de la plus ancienne,
+        pnl_lead_pct = gain % (prix, signe selon le sens) de la plus ancienne, pnl_moy_pct / pnl_min_pct = gain moyen / pire gain, n_gain / n_perte = positions en gain / en perte.
+        But : tester si le gain du premier trade d une rafale predit la suite (critere de confiance pour augmenter ou reduire les simultanes)."""
+        try:
+            if not int(float(self.cfg.get("SCALP_RAFALE_JOURNAL_ON", 1) or 0)):
+                return None
+            now = time.time()
+            sg = 1.0 if side == "long" else -1.0
+            rows = []
+            for it in list(self.manual.items.values()):
+                if it.get("strategy_source") != STRATEGY or it.get("mode") != mode or it.get("direction") != side or it.get("ticker") == t:
+                    continue
+                if it.get("status") not in ("open", "opening"):
+                    continue
+                oa = float(it.get("opened_at") or 0)
+                px, en = float(it.get("last_price") or 0), float(it.get("entry_price") or 0)
+                pnl = (sg * (px - en) / en * 100.0) if (px > 0 and en > 0) else None
+                rows.append((oa, pnl))
+            out = {"n": len(rows), "n120": sum(1 for oa, _p in rows if oa and now - oa <= 120)}
+            if not rows:
+                return out
+            rows.sort(key=lambda r: (r[0] or now))
+            lead = rows[0]
+            pn = [p for _o, p in rows if p is not None]
+            out["age_lead_s"] = (int(now - lead[0]) if lead[0] else None)
+            out["pnl_lead_pct"] = (round(lead[1], 3) if lead[1] is not None else None)
+            if pn:
+                out["pnl_moy_pct"] = round(sum(pn) / len(pn), 3)
+                out["pnl_min_pct"] = round(min(pn), 3)
+                out["n_gain"] = sum(1 for p in pn if p > 0)
+                out["n_perte"] = sum(1 for p in pn if p < 0)
+            return out
+        except Exception:
+            return None
+
     def _flux_after(self, t, start_ms):
         try:
             rec = getattr(self.bot, "flow_recorder", None)
@@ -4313,6 +4350,7 @@ class ScalpEngine:
         if fixed:
             notional = base_notional      # v4.567 : taille unique, aucune reduction
         cluster_before = self._cluster_count(sig["side"], mode)
+        raf = self._rafale_obs(t, sig["side"], mode)      # v4.600 : etat de la rafale AVANT l ouverture (mesure seule)
         params = {"strategy": STRATEGY, "ticker": t, "direction": sig["side"], "market": "perp", "mode": mode,
                   "execution": "now", "leverage": int(c.get("SCALP_LEVERAGE", 3)),
                   "notional_usd": round(notional, 2),
@@ -4364,7 +4402,7 @@ class ScalpEngine:
                                    "regime": {"label": reg.get("label", "inconnu"), "corr": reg.get("corr"), "up": reg.get("up"), "down": reg.get("down"),
                                               "basket30": reg.get("basket30"), "rel30": (round(reg["ch30"].get(t, 0) - reg["basket30"], 3) if reg.get("ch30") and reg.get("basket30") is not None else None),
                                               "cluster": cluster_before, "peers": sig.get("peers")},
-                                   "ctx": sig.get("ctx"), "m5": (sig.get("ctx_mc") or {}).get("m5"), "retest": bool(sig.get("retest")), "tq": self._trend_quality(t, reg), "tf": tobs, "contra": contra, "ich": ichi, "liq": liq, "zz": zz, "zza": zza, "flx": self._flux_before(t, int(time.time() * 1000)), "calm": sig.get("calm1m"), "mv1": sig.get("move1m"),
+                                   "ctx": sig.get("ctx"), "m5": (sig.get("ctx_mc") or {}).get("m5"), "retest": bool(sig.get("retest")), "tq": self._trend_quality(t, reg), "tf": tobs, "contra": contra, "ich": ichi, "liq": liq, "zz": zz, "zza": zza, "flx": self._flux_before(t, int(time.time() * 1000)), "raf": raf, "calm": sig.get("calm1m"), "mv1": sig.get("move1m"),
                                    "base": sig.get("base"), "touches": sig.get("touches"),
                                    "flux": {"ok": bool((getattr(self, "ctx_state", {}).get(t) or {}).get("flow")), "age_s": (getattr(self, "ctx_state", {}).get(t) or {}).get("flow_age")},      # v4.574 : le flux etait-il disponible a l entree (observation seule)
                                    "conf": ({"n": conf_res.get("n_conf"), "h1": conf_res.get("h1"), "h4": conf_res.get("h4"), "rr_net": conf_res.get("rr_net"), "zone": conf_res.get("zone"), "indic": conf_res.get("indic"), "pa": conf_res.get("pa")} if conf_res else None),      # v4.493 : mesures de la zone horizontale (aucun effet sur les decisions)
