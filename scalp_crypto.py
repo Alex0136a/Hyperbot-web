@@ -1935,7 +1935,7 @@ class ScalpEngine:
         except Exception:
             return None
 
-    def _rafale_obs(self, t, side, mode):
+    def _rafale_obs(self, t, side, mode, zone_only=False):
         """v4.600 (MESURE SEULE, aucune decision n en depend) : etat des positions Scalp deja ouvertes DANS LE MEME SENS au moment d une ouverture.
         n = positions ouvertes (hors t), n120 = ouvertes depuis moins de 2 min (meme rafale), age_lead_s = age de la plus ancienne,
         pnl_lead_pct = gain % (prix, signe selon le sens) de la plus ancienne, pnl_moy_pct / pnl_min_pct = gain moyen / pire gain, n_gain / n_perte = positions en gain / en perte.
@@ -1947,7 +1947,9 @@ class ScalpEngine:
             sg = 1.0 if side == "long" else -1.0
             rows = []
             for it in list(self.manual.items.values()):
-                if it.get("strategy_source") != STRATEGY or it.get("mode") != mode or it.get("direction") != side or it.get("ticker") == t:
+                if it.get("mode") != mode or it.get("direction") != side or it.get("ticker") == t:
+                    continue
+                if (not it.get("zone_order")) if zone_only else (it.get("strategy_source") != STRATEGY):      # v4.602 : zone_only = positions Auto zone (et non Scalp)
                     continue
                 if it.get("status") not in ("open", "opening"):
                     continue

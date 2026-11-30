@@ -6,7 +6,7 @@ import threading
 
 import mtf_analysis as mtf
 
-DEFAULTS = {"ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_LOCK_ARM_FRAC": 0.33, "ZONEORD_LOCK_FRACTION": 0.5, "ZONEORD_HOLD_H": 6, "ZONEORD_RECENT_ON": 1, "ZONEORD_REC_GRACE_H": 2.0, "ZONEORD_REC_TREND_H1": 1, "ZONEORD_REC_HOURS": 10, "ZONEORD_REC_MIN_VISITS": 2, "ZONEORD_REC_MERGE_ATR": 0.6, "ZONEORD_REC_ZONE_WIDTH_ATR": 2.0, "ZONEORD_REC_MAX_DIST_FRAC": 0.6, "ZONEORD_REC_MIN_RANGE_ATR": 6.0, "ZONEORD_REC_SL_ATR": 1.0, "ZONEORD_REC_BREAK_ATR": 1.0, "ZONEORD_M15_COUNTER_BLOCK": 1, "ZONEORD_REC_EXPIRY_H": 4, "ZONEORD_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI"], "ZONEORD_ZONE_MAX_WIDTH_ATR": 1.0, "ZONEORD_ZONE_H4": 1, "ZONEORD_MIN_TOUCHES": 2, "ZONEORD_MIN_DIST_ATR": 0.1, "ZONEORD_SL_MAX_ATR": 1.0, "ZONEORD_MAX_DIST_ATR": 1.5,
+DEFAULTS = {"ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_LOCK_ARM_FRAC": 0.33, "ZONEORD_LOCK_FRACTION": 0.5, "ZONEORD_HOLD_H": 6, "ZONEORD_RECENT_ON": 1, "ZONEORD_REC_GRACE_H": 2.0, "ZONEORD_REC_TREND_H1": 1, "ZONEORD_REC_HOURS": 10, "ZONEORD_REC_MIN_VISITS": 2, "ZONEORD_REC_MERGE_ATR": 0.6, "ZONEORD_REC_ZONE_WIDTH_ATR": 2.0, "ZONEORD_REC_MAX_DIST_FRAC": 0.6, "ZONEORD_REC_MIN_RANGE_ATR": 6.0, "ZONEORD_REC_SL_ATR": 1.0, "ZONEORD_REC_BREAK_ATR": 1.0, "ZONEORD_M15_COUNTER_BLOCK": 1, "ZONEORD_JOURNAL_ON": 1, "ZONEORD_REC_EXPIRY_H": 4, "ZONEORD_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI"], "ZONEORD_ZONE_MAX_WIDTH_ATR": 1.0, "ZONEORD_ZONE_H4": 1, "ZONEORD_MIN_TOUCHES": 2, "ZONEORD_MIN_DIST_ATR": 0.1, "ZONEORD_SL_MAX_ATR": 1.0, "ZONEORD_MAX_DIST_ATR": 1.5,
             "ZONEORD_CONFIRM_PCT": 0.1, "ZONEORD_SL_BUFFER_ATR": 0.3, "ZONEORD_SL_MAX_PCT": 6.0, "ZONEORD_MIN_RR": 1.5, "ZONEORD_MAX_RR": 4.0, "ZONEORD_TP_BUFFER_PCT": 0.3,
             "ZONEORD_NOTIONAL_USD": 60.0, "ZONEORD_LEVERAGE": 3, "ZONEORD_MAX_ORDERS": 5, "ZONEORD_EXPIRY_H": 48, "ZONEORD_BREAK_ATR": 0.5, "ZONEORD_TRAIL_PCT": 1.0}
 
@@ -370,6 +370,41 @@ class ZoneOrders:
             return None
         return None
 
+    def _ctx_fire(self, ticker):
+        """v4.602 (MESURE SEULE, cache de bougies uniquement, aucune requete reseau) : qualite de tendance au declenchement d un ordre sur zone,
+        memes cles que le trade Scalp (`tq`) : efficacite BTC 1 h / 4 h, de l actif, ecart a la moyenne 1 h, panier, pente H1 36 h et lignes inclinees."""
+        import scalp_crypto
+        out = {}
+        try:
+            b = [float(x["c"]) for x in (self.bot._mtf_candles("BTC", "5m", 60, cache_only=True) or [])]
+            if len(b) >= 49:
+                out["er_btc_1h"] = round(scalp_crypto._eff_ratio(b[-13:]), 3)
+                out["er_btc_4h"] = round(scalp_crypto._eff_ratio(b[-49:]), 3)
+        except Exception:
+            pass
+        try:
+            a = [float(x["c"]) for x in (self.bot._mtf_candles(ticker, "5m", 60, cache_only=True) or [])]
+            if len(a) >= 13:
+                out["er_actif_1h"] = round(scalp_crypto._eff_ratio(a[-13:]), 3)
+                m = sum(a[-12:]) / 12
+                out["ecart_moy_1h_pct"] = round((a[-1] - m) / m * 100, 3)
+        except Exception:
+            pass
+        try:
+            c1 = self.bot._mtf_candles(ticker, "1h", 60, cache_only=True) or []
+            if len(c1) >= 40:
+                out.update({k: v for k, v in mtf.slope_features(c1[:-1] if len(c1) > 1 else c1).items() if v is not None})
+        except Exception:
+            pass
+        try:
+            reg = getattr(self.manual.scalp, "regime", None) or {}
+            for k in ("basket_er_2h", "basket_er_4h", "basket_2h"):
+                if reg.get(k) is not None:
+                    out[k] = reg[k]
+        except Exception:
+            pass
+        return out or None
+
     def still_valid(self, item):
         """Appele par le moteur manuel au declenchement : (True, '') ou (False, raison)."""
         try:
@@ -393,6 +428,14 @@ class ZoneOrders:
                 try:      # v4.597 : ZigZag M5 / M15 / H1 au declenchement (MESURE SEULE, pivots confirmes, cache de bougies uniquement)
                     (item.get("zone_order") or {})["zz_fire"] = mtf.zigzag_obs(lambda t_, tf_, n_: self.bot._mtf_candles(t_, tf_, n_, cache_only=True), item["ticker"], v.get("price"))
                     (item.get("zone_order") or {})["zza_fire"] = mtf.zigzag_align((item.get("zone_order") or {}).get("zz_fire"), item.get("direction"), "rebond")      # aide a la decision (aucun blocage)
+                except Exception:
+                    pass
+                try:      # v4.602 : contexte d entree (tendance H1, panier, flux 5/15/30 min, positions Auto zone deja ouvertes dans le meme sens) : MESURE SEULE, jamais bloquant
+                    if int(float(self.c("ZONEORD_JOURNAL_ON") or 0)):
+                        zo_ = item.get("zone_order") or {}
+                        zo_["tq_fire"] = self._ctx_fire(item["ticker"])
+                        zo_["flx_fire"] = self.manual.scalp._flux_before(item["ticker"], int(time.time() * 1000))
+                        zo_["raf_fire"] = self.manual.scalp._rafale_obs(item["ticker"], item.get("direction"), item.get("mode"), zone_only=True)
                 except Exception:
                     pass
                 try:      # v4.540 : positions de sens contraire ouvertes sur d autres actifs (observation, jamais bloquant)
