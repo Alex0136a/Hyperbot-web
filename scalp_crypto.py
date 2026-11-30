@@ -3902,6 +3902,49 @@ class ScalpEngine:
             info["rules"].append("ascenseur" + (f" : ligne inclinée à {d:+.2f} %" if d is not None else ""))
         return None, info
 
+    def _h1_strong_eval(self, t, sig, asc):
+        """v4.601 : FILTRE « tendance H1 forte + marge suffisante » (paper et live, meme logique).
+        Origine (analyse de 145 trades Scalp, 20-29/11, a CONFIRMER sur de nouvelles donnees) : les trades pris quand la tendance H1 est faible perdent
+        (60 trades, -7,4 $) alors que ceux pris en tendance H1 forte gagnent (60 trades, +10,3 $) ; avec moins de 1,3 % de marge avant la zone suivante : -6,2 $ (37 trades).
+        Tendance H1 forte = au moins SCALP_H1STRONG_MIN signaux sur 3, dans le SENS du trade : pente H1 (36 h) >= SCALP_H1STRONG_SLOPE % par heure ;
+        prix a >= SCALP_H1STRONG_CLOUD % du nuage Ichimoku H1 (du bon cote) ; Chikou H1 >= SCALP_H1STRONG_CHIKOU % (du bon cote).
+        Donnees insuffisantes (moins de 2 signaux calculables) : on ne refuse pas. Retourne un texte de refus ou None."""
+        c = self.cfg
+        try:
+            if not int(float(c.get("SCALP_H1STRONG_ON", 1) or 0)):
+                return None
+            sg = 1.0 if sig["side"] == "long" else -1.0
+            mr = float(c.get("SCALP_H1STRONG_ROOM", 1.3) or 0)
+            room = sig.get("room")
+            if mr > 0 and room is not None and float(room) < mr:
+                return f"place avant la zone suivante {float(room):.2f} % < {mr:g} % (filtre tendance H1 forte)"
+            need = int(float(c.get("SCALP_H1STRONG_MIN", 2) or 0))
+            if need <= 0:
+                return None
+            sl_ = (asc or {}).get("slope") or {}
+            if sl_.get("pente_pct") is None:
+                c1h = self.bot._mtf_candles(t, "1h", 60, cache_only=True) or []
+                sl_ = mtf.slope_features(c1h) if len(c1h) >= 40 else {}
+            try:
+                ich = mtf.ichimoku_features(self.bot._mtf_candles(t, "1h", 230, cache_only=True) or [], sig.get("price")) or {}
+            except Exception:
+                ich = {}
+            tests = (("pente", sl_.get("pente_pct"), float(c.get("SCALP_H1STRONG_SLOPE", 0.113))),
+                     ("nuage", ich.get("nuage_dist_pct"), float(c.get("SCALP_H1STRONG_CLOUD", 3.868))),
+                     ("chikou", ich.get("chikou_pct"), float(c.get("SCALP_H1STRONG_CHIKOU", 3.39))))
+            known = [(nm, v, th) for nm, v, th in tests if v is not None]
+            if len(known) < 2:
+                return None
+            strong = [nm for nm, v, th in known if sg * float(v) >= th]
+            if asc is not None:
+                asc.setdefault("rules", []).append(f"tendance H1 : {len(strong)}/{len(known)} signaux forts ({', '.join(strong) or 'aucun'})")
+            if len(strong) < min(need, len(known)):
+                det = " ; ".join(f"{nm} {float(v):+.2f}" for nm, v, th in known)
+                return f"tendance H1 pas assez forte dans le sens du trade ({len(strong)}/{len(known)} signaux, il en faut {need} : {det})"
+        except Exception:
+            return None
+        return None
+
     def _osc_eval(self, t, sig, asc):
         """v4.503 : MODE OSCILLATION (« ascenseur » exploite). Quand le prix oscille sans avancer (efficacite 1 min < SCALP_OSC_ER_MAX) et
         qu un REBOND se presente sur un bord de la boite des dernieres bougies 5 min (dans le sens de la pente 1 h, deja garanti par
@@ -4221,6 +4264,10 @@ class ScalpEngine:
             if why_asc:
                 self._ev("refus", t, f"{sig['kind']} {sig['side']} refusé : {why_asc}")
                 return
+        why_h1 = self._h1_strong_eval(t, sig, asc)      # v4.601 : tendance H1 forte + marge (paper et live)
+        if why_h1:
+            self._ev("refus", t, f"{sig['kind']} {sig['side']} refusé : {why_h1}")
+            return
         slots = int(float(c.get("SCALP_SLOTS", 0) or 0))
         if slots > 0:      # v4.472 : emplacements pleins -> pas de nouvelle entree
             n_open = sum(1 for it in self.manual.items.values()
