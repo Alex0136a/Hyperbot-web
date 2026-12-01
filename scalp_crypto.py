@@ -3405,6 +3405,10 @@ class ScalpEngine:
                 out.update({k: v for k, v in mtf.slope_features(c1[:-1] if len(c1) > 1 else c1).items() if v is not None})
         except Exception:
             pass
+        try:      # v4.604 : tendance H1 sur 6 / 12 / 24 h et deplacement des 30 dernieres minutes (mesure seule)
+            out.update(mtf.horizon_features(self.bot._mtf_candles(t, "1h", 60), self.bot._mtf_candles(t, "5m", 60)))
+        except Exception:
+            pass
         for k in ("basket_er_2h", "basket_er_4h", "basket_2h"):
             if reg.get(k) is not None:
                 out[k] = reg[k]

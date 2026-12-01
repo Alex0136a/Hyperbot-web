@@ -775,3 +775,35 @@ def liquidity_obs(fetch, ticker, price=None):
         except Exception:
             pass
     return out or None
+
+
+def horizon_features(c1h=None, c5=None):
+    """v4.604 — MESURE SEULE (aucune decision n en depend) : la tendance sur plusieurs horizons et l extension recente du prix.
+    - pente_pct_6h / 12h / 24h, pente_r2_6h / 12h / 24h : pente de regression des clotures H1 (en % du prix par heure) et sa qualite,
+      sur les 6 / 12 / 24 dernieres bougies H1 CLOTUREES (la bougie en cours est exclue) ;
+    - mv30_pct / mv30_atr : deplacement du prix sur les 30 dernieres minutes (6 bougies 5 min), en % et en multiples d ATR 5 min (signe : + = hausse).
+    Valeurs absentes quand les donnees manquent."""
+    out = {}
+    try:
+        if c1h and len(c1h) >= 8:
+            cl = c1h[:-1]
+            last = float(cl[-1]["c"])
+            for n in (6, 12, 24):
+                if len(cl) >= n and last > 0:
+                    b, r2 = _linreg([float(c["c"]) for c in cl[-n:]])
+                    if b is not None:
+                        out[f"pente_pct_{n}h"] = round(b / last * 100, 4)
+                        out[f"pente_r2_{n}h"] = round(r2, 3)
+    except Exception:
+        pass
+    try:
+        if c5 and len(c5) >= 20:
+            a = atr(c5[-15:])
+            p0, p1 = float(c5[-7]["c"]), float(c5[-1]["c"])
+            if p0 > 0:
+                out["mv30_pct"] = round((p1 - p0) / p0 * 100, 3)
+                if a and a > 0:
+                    out["mv30_atr"] = round((p1 - p0) / a, 2)
+    except Exception:
+        pass
+    return out
