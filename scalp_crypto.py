@@ -1041,6 +1041,10 @@ def _eff_ratio(vals):
     return abs(vals[-1] - vals[0]) / path if path > 0 else 0.0
 
 
+class RateLimited(Exception):
+    """v4.603 : limite de debit de l API (429) : ni un echec du journal, ni une erreur a afficher."""
+
+
 class ScalpEngine:
     def __init__(self, bot, manual):
         self.bot, self.manual = bot, manual
@@ -1476,8 +1480,19 @@ class ScalpEngine:
     # ── v4.509 : suivi APRES SORTIE des trades coupes par le stop de rentabilite (observation seule) ──
     PE_WIN_MIN = 60
 
+    RL_PAUSE_S = 120      # v4.603 : pause des journaux reseau apres un 429 (limite de debit Hyperliquid)
+
     def _candles_range(self, t, start_s, end_s):
-        raw = self.bot.info.post("/info", {"type": "candleSnapshot", "req": {"coin": t, "interval": "5m", "startTime": int(start_s * 1000), "endTime": int(end_s * 1000)}})
+        if time.time() < getattr(self, "_rl_until", 0):
+            raise RateLimited("pause 429")      # v4.603 : on n insiste pas tant que la pause n est pas finie
+        try:
+            raw = self.bot.info.post("/info", {"type": "candleSnapshot", "req": {"coin": t, "interval": "5m", "startTime": int(start_s * 1000), "endTime": int(end_s * 1000)}})
+        except Exception as ex:
+            if getattr(ex, "status_code", None) == 429 or "429" in str(ex)[:12]:
+                self._rl_until = time.time() + self.RL_PAUSE_S
+                self._rl_n = getattr(self, "_rl_n", 0) + 1
+                raise RateLimited("429") from ex
+            raise
         return [{"t": int(c["t"]), "h": float(c["h"]), "l": float(c["l"]), "c": float(c["c"])} for c in raw] if isinstance(raw, list) else []
 
     @staticmethod
@@ -1527,6 +1542,8 @@ class ScalpEngine:
             try:
                 cs = [c for c in self._candles_range(d["ticker"], ca, min(ca + win + 300, now)) if ca <= c["t"] / 1000.0 < ca + win]
                 pe = self.post_exit_calc(d, cs) if len(cs) >= 6 else {"ok": False, "fail": (d.get("post_exit") or {}).get("fail", 0) + 1, "why": f"{len(cs)} bougies"}
+            except RateLimited:
+                break
             except Exception as e:
                 pe = {"ok": False, "fail": (d.get("post_exit") or {}).get("fail", 0) + 1, "why": f"{type(e).__name__}"}
             d["post_exit"] = pe
@@ -1572,6 +1589,8 @@ class ScalpEngine:
                 ps = post_stop_calc(d, cs, ca, windows, mults) if len(cs) >= int(0.8 * win / 300) else {"ok": False, "fail": ps.get("fail", 0) + 1, "why": f"{len(cs)} bougies"}
                 if ps.get("ok"):
                     ps["kind"] = "manuel" if reason.startswith("MANUEL") else ("durée" if (reason.startswith("SCALP DUREE MAX") or reason.startswith("DUREE MAXIMALE")) else ("sans progrès" if reason.startswith("SCALP SANS PROGRES") else "stop"))
+            except RateLimited:
+                break
             except Exception as e:
                 ps = {"ok": False, "fail": ps.get("fail", 0) + 1, "why": f"{type(e).__name__}"}
             d["post_stop"] = ps
@@ -1662,6 +1681,8 @@ class ScalpEngine:
                 else:
                     s["res"] = self.shadow_calc(s["side"], s["price"], s["sl_pct"], s["tp_pct"], cs)
                     ok_pass = True
+            except RateLimited:
+                break
             except Exception as e:
                 s["fail"] = s.get("fail", 0) + 1
                 self.last_error = f"suivi des refus : {type(e).__name__}: {e}"
@@ -1761,6 +1782,8 @@ class ScalpEngine:
                     except Exception:
                         pass
                     ok_pass = True
+            except RateLimited:
+                break
             except Exception as ex:
                 e["fail"] = e.get("fail", 0) + 1
                 self.last_error = f"journal ruptures : {type(ex).__name__}: {ex}"
@@ -1858,6 +1881,8 @@ class ScalpEngine:
                     r.update({"max_fav_pct": round(fav, 3), "max_adv_pct": round(adv, 3)})
                     e["res"] = r
                     ok_pass = True
+            except RateLimited:
+                break
             except Exception as ex:
                 e["fail"] = e.get("fail", 0) + 1
                 self.last_error = f"journal zigzag : {type(ex).__name__}: {ex}"
@@ -2118,6 +2143,8 @@ class ScalpEngine:
                         r[k] = round(sg * (cs[i]["c"] - e["px"]) / e["px"] * 100, 3)
                     e["res"] = r
                     ok_pass = True
+            except RateLimited:
+                break
             except Exception as ex:
                 e["fail"] = e.get("fail", 0) + 1
                 self.last_error = f"refus fantôme : {type(ex).__name__}: {ex}"
@@ -2376,6 +2403,8 @@ class ScalpEngine:
                         fills[k] = 1 if ok_f else 0
                     pk = max([b["fav"] for b in cs] + [0.0])
                     lab = {"ok": True, "v": v, "fills": fills, "real": round(real, 3), "peak": round(max(pk, float(d.get("peak_pct") or 0)), 3), "bars": len(cs)}
+            except RateLimited:
+                break
             except Exception as e:
                 lab = {"ok": False, "fail": lab.get("fail", 0) + 1, "why": type(e).__name__}
             d["lab"] = lab
