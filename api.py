@@ -336,6 +336,121 @@ app.add_middleware(
 )
 
 
+# ── v4.605 (MESURE SEULE) : octets envoyes par route (trafic sortant) depuis le demarrage ──
+_EGRESS = {}
+_EGRESS_LOCK = threading.Lock()
+
+
+class _ByteCounter:
+    """Middleware ASGI pur : compte les octets du corps des reponses HTTP, par route (apres compression si elle existe). Aucun effet sur les reponses."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            return await self.app(scope, receive, send)
+        n = [0]
+
+        async def _snd(m):
+            if m.get("type") == "http.response.body":
+                n[0] += len(m.get("body") or b"")
+            await send(m)
+        try:
+            await self.app(scope, receive, _snd)
+        finally:
+            try:
+                import re as _re
+                path = getattr(scope.get("route"), "path", None) or _re.sub(r"\d+", "#", str(scope.get("path", "")))[:60]
+                with _EGRESS_LOCK:
+                    d = _EGRESS.setdefault(path, [0, 0])
+                    d[0] += 1
+                    d[1] += n[0]
+            except Exception:
+                pass
+
+
+app.add_middleware(_ByteCounter)
+
+
+def _egress_report(uptime_s):
+    with _EGRESS_LOCK:
+        L = [(k, v[0], v[1]) for k, v in _EGRESS.items()]
+    tot = sum(x[2] for x in L)
+    top = sorted(L, key=lambda x: -x[2])[:6]
+    h = max(uptime_s / 3600.0, 1e-6)
+    return {"total_mb": round(tot / 1048576, 1), "per_h_mb": round(tot / 1048576 / h, 1),
+            "top": [{"p": k, "n": n, "mb": round(b / 1048576, 1), "avg_kb": round(b / n / 1024, 1) if n else 0} for k, n, b in top]}
+
+
+# ── v4.605 (MESURE SEULE) : plus gros postes de memoire (estimation par echantillonnage, mise en cache 2 min) ──
+_MEMREP = [0.0, None]
+_MEM_MODULES = ("bot_engine", "scalp_crypto", "zone_orders", "manual_trading", "mtf_analysis", "flow_recorder")
+
+
+def _est_size(o, seen, depth=0):
+    import collections as _c
+    oid = id(o)
+    if oid in seen:
+        return 0
+    seen.add(oid)
+    sz = sys.getsizeof(o)
+    if depth > 6:
+        return sz
+    try:
+        if isinstance(o, dict):
+            it = list(o.items())
+            if it:
+                step = max(1, len(it) // 30)
+                smp = it[::step][:30]
+                sz += sum(_est_size(k, seen, depth + 1) + _est_size(v, seen, depth + 1) for k, v in smp) * len(it) / len(smp)
+        elif isinstance(o, (list, tuple, set, frozenset, _c.deque)):
+            it = list(o)
+            if it:
+                step = max(1, len(it) // 30)
+                smp = it[::step][:30]
+                sz += sum(_est_size(v, seen, depth + 1) for v in smp) * len(it) / len(smp)
+        elif type(o).__module__ in _MEM_MODULES and hasattr(o, "__dict__"):
+            sz += _est_size(vars(o), seen, depth + 1)
+    except Exception:
+        pass
+    return sz
+
+
+def _mem_report():
+    now = time.time()
+    if _MEMREP[1] is not None and now - _MEMREP[0] < 120:
+        return _MEMREP[1]
+    out = {"now_mb": None, "top": []}
+    try:
+        with open("/proc/self/status") as f:
+            for ln in f:
+                if ln.startswith("VmRSS:"):
+                    out["now_mb"] = round(int(ln.split()[1]) / 1024)
+    except Exception:
+        pass
+    rows = []
+    try:
+        owners = [("bot", bot), ("manual", getattr(bot, "manual", None)), ("scalp", getattr(getattr(bot, "manual", None), "scalp", None)),
+                  ("zones", getattr(getattr(bot, "manual", None), "zones", None))]
+        for oname, ow in owners:
+            if ow is None:
+                continue
+            for k, v in list(vars(ow).items()):
+                if isinstance(v, (dict, list, set, tuple)) or type(v).__name__ == "deque" or type(v).__module__ in _MEM_MODULES:
+                    try:
+                        n = len(v) if hasattr(v, "__len__") else None
+                        rows.append((f"{oname}.{k}", n, _est_size(v, set())))
+                    except Exception:
+                        pass
+        rows.sort(key=lambda x: -x[2])
+        out["top"] = [{"k": k, "n": n, "mb": round(b / 1048576, 1)} for k, n, b in rows[:8] if b >= 262144]
+    except Exception as e:
+        out["error"] = f"{type(e).__name__}"
+    _MEMREP[0], _MEMREP[1] = now, out
+    return out
+
+
 @app.on_event("shutdown")
 def _on_shutdown():
     # Best-effort : accumule le temps de fonctionnement si le process
@@ -3116,6 +3231,12 @@ def server_status(email: str = Depends(require_user)):
         out["mem_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
     except Exception:
         out["mem_mb"] = None
+    try:      # v4.605 : diagnostics de cout (mesure seule)
+        out["egress"] = _egress_report(now - _PROC_START)
+        out["mem_report"] = _mem_report()
+        out["proc_stats"] = bot.proc_stats()
+    except Exception as e:
+        out["diag_error"] = f"{type(e).__name__}"
     try:
         s = bot.manual.scalp
         out["scalp"] = {"enabled": bool(int(bot.cfg.get("SCALP_ENABLED", 0))), "mode": bot.cfg.get("SCALP_MODE", "paper"),

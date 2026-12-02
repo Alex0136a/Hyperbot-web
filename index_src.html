@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.604";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.605";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -3052,6 +3052,11 @@ Confirmer ?`
                 {row("Base de données", srv.db_mb==null?"?":`${srv.db_mb} Mo`)}
                 {row("Disque libre", srv.disk_free_mb==null?"?":`${srv.disk_free_mb} Mo`, srv.disk_free_mb!=null&&srv.disk_free_mb<200?"#f87171":null)}
                 {row("Mémoire (pic)", srv.mem_mb==null?"?":`${srv.mem_mb} Mo`)}
+                {srv.mem_report && srv.mem_report.now_mb!=null && row("Mémoire (actuelle)", `${srv.mem_report.now_mb} Mo`)}
+                {srv.mem_report && srv.mem_report.top && srv.mem_report.top.length>0 && row("Plus gros postes mémoire (estimés)", srv.mem_report.top.map(x=>`${x.k} ${x.mb} Mo (${x.n??"?"})`).join(" · "))}
+                {srv.egress && row("Trafic sortant (depuis le démarrage)", `${srv.egress.total_mb} Mo · ${srv.egress.per_h_mb} Mo/h`)}
+                {srv.egress && srv.egress.top && srv.egress.top.length>0 && row("Routes les plus lourdes", srv.egress.top.map(x=>`${x.p} ${x.mb} Mo (${x.n} appels, ${x.avg_kb} Ko)`).join(" · "))}
+                {srv.proc_stats && row("Analyse des actifs : plus lents", `${srv.proc_stats.n} actifs, total ${srv.proc_stats.total_s} s par cycle · ${srv.proc_stats.top.map(x=>`${x.t} ${x.avg_s} s`).join(" · ")} (les 5 = ${srv.proc_stats.top5_share_pct}%)`)}
                 {srv.scalp && !srv.scalp.error && <>
                   {row("Scalp", `${srv.scalp.enabled?"actif":"éteint"} · ${srv.scalp.mode} · ${srv.scalp.open==null?"?":srv.scalp.open} trade(s) ouvert(s)`)}
                   {row("Dernier scan Scalp", srv.scalp.last_scan_age_s==null?"?":`il y a ${ageTxt(srv.scalp.last_scan_age_s)}`)}

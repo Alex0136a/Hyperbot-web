@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.604"
+BOT_VERSION = "4.605"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -7872,6 +7872,36 @@ class BotEngine:
             return {}
         return result.get("value", {})
 
+    def _process_timed(self, sym, price):
+        """v4.605 (MESURE SEULE) : meme chose que _process_with_timeout, en notant la duree par actif (plus lents affiches dans l etat du serveur)."""
+        t0 = time.perf_counter()
+        try:
+            return self._process_with_timeout(sym, price)
+        finally:
+            try:
+                d = getattr(self, "_sym_t", None)
+                if d is None:
+                    d = self._sym_t = {}
+                dt = time.perf_counter() - t0
+                v = d.get(sym)
+                d[sym] = [dt, (v[1] * 0.8 + dt * 0.2) if v else dt, time.time()]      # derniere duree, moyenne mobile, date
+            except Exception:
+                pass
+
+    def proc_stats(self):
+        """v4.605 : actifs les plus lents a analyser (moyenne mobile sur les cycles recents) ; diagnostic seulement."""
+        d = dict(getattr(self, "_sym_t", None) or {})
+        if not d:
+            return None
+        now = time.time()
+        L = [(k, v[1], v[0]) for k, v in d.items() if now - v[2] < 600]
+        if not L:
+            return None
+        tot = sum(x[1] for x in L)
+        top = sorted(L, key=lambda x: -x[1])[:5]
+        return {"n": len(L), "total_s": round(tot, 1), "top": [{"t": ticker_from_slot_key(k), "avg_s": round(a, 2), "last_s": round(l, 2)} for k, a, l in top],
+                "top5_share_pct": round(sum(x[1] for x in top) / tot * 100) if tot > 0 else None}
+
     def _process_with_timeout(self, sym, price):
         """Wrapper de securite autour de _process : execute le traitement
         complet d un symbole (indicateurs, filtres, CPI, entree) dans un
@@ -8245,7 +8275,7 @@ class BotEngine:
                 forex_syms_fallback = set(cfg.get("FOREX_MODE_SYMBOLS", []))
                 for sym in cfg["SYMBOLS"]:
                     if sym in prices:
-                        self._process_with_timeout(sym, prices[sym])
+                        self._process_timed(sym, prices[sym])
                         continue
                     processed = False
                     if ticker_from_slot_key(sym) in forex_syms_fallback and isinstance(self.all_mids, dict):
@@ -8254,7 +8284,7 @@ class BotEngine:
                             try:
                                 fallback_price = float(fallback_price)
                                 if fallback_price > 0:
-                                    self._process_with_timeout(sym, fallback_price)
+                                    self._process_timed(sym, fallback_price)
                                     processed = True
                             except (TypeError, ValueError):
                                 pass
