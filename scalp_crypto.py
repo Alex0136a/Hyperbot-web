@@ -2016,6 +2016,7 @@ class ScalpEngine:
     # fixes d avance, puis rejoue sur les bougies suivantes (entree au prix du signal, plan stop / objectif de shadow_plan, frais inclus).
     REFUS_CODES = (("atr5", "ATR 5 min trop bas"), ("m15", "contre la tendance M15"), ("m5", "contre la tendance M5"), ("calm", "marché calme"), ("ctx", "contexte H1 / H4"),
                    ("goal", "objectif atteint / mode prudent"), ("chase", "poursuite du mouvement"), ("macro", "pause macro"),
+                   ("h1strong", "tendance H1 pas assez forte (filtre v4.601)"), ("room", "marge insuffisante avant la zone suivante (filtre v4.601)"),
                    ("c_r2", "continuation : tendance 3 h irrégulière"), ("c_h1contre", "continuation : dernière heure en sens contraire"),
                    ("c_repli_vieux", "continuation : repli trop ancien"), ("c_repli_cours", "continuation : repli en cours"),
                    ("c_repli_hors", "continuation : repli hors fourchette"), ("c_pas_repli", "continuation : pas de repli, sans élan"),
@@ -4302,6 +4303,7 @@ class ScalpEngine:
         why_h1 = self._h1_strong_eval(t, sig, asc)      # v4.601 : tendance H1 forte + marge (paper et live)
         if why_h1:
             self._ev("refus", t, f"{sig['kind']} {sig['side']} refusé : {why_h1}")
+            self._refus_note(t, sig, "room" if str(why_h1).startswith("place avant") else "h1strong")      # v4.606 : test fantome des refus du filtre v4.601 (observation seule)
             return
         slots = int(float(c.get("SCALP_SLOTS", 0) or 0))
         if slots > 0:      # v4.472 : emplacements pleins -> pas de nouvelle entree
