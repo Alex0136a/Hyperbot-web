@@ -2330,3 +2330,9 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
 - Si `SCALP_SL_CAP_PCT` est enregistré dans les réglages (base), il garde son ancienne valeur : vérifier qu'il affiche 0.6 après déploiement.
 - `BOT_VERSION` et `UI_VERSION` = 4.608.
 - `db.py` : au démarrage, un éventuel réglage enregistré `SCALP_SL_CAP_PCT = 0.3` est supprimé pour que le nouveau défaut 0.6 s'applique.
+
+## v4.609 — Sortie d'hésitation pour Auto zone (paper)
+- **Un seul changement :** un trade Auto zone ouvert depuis au moins **15 min**, qui n'a **jamais gagné 0,15 %** et **recule d'au moins 0,15 %**, est fermé (motif `HESITATION (manuel)`). Réglages : `ZONEORD_HES_ON` (1), `ZONEORD_HES_MIN` (15), `ZONEORD_HES_PEAK_PCT` (0,15), `ZONEORD_HES_DROP_PCT` (0,15). Scalp inchangé (il a déjà sa sortie « sans progrès »).
+- **Pourquoi (exploratoire) :** rejeu sur bougies M5 de 189 trades Auto zone (17 j) : 44 coupés (33 perdants, 11 gagnants de gain moyen 0,19 $ contre 0,35 $), Δ net +1,65 $, positif dans les deux moitiés ; 24 combinaisons testées, 8 positives, donc une part de hasard possible. Choix assumé : accepter de perdre ~10 % des gagnants pour assainir les résultats.
+- **À mesurer :** ≥ 100 trades Auto zone, comptés par vague ; comparer le résultat des trades sortis par `HESITATION` à ce qu'aurait donné le stop initial (colonnes `stop_h*`). Si l'écart est négatif, `ZONEORD_HES_ON=0`.
+- `BOT_VERSION` et `UI_VERSION` = 4.609.
