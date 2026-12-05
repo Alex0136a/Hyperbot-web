@@ -358,6 +358,8 @@ def init_db():
         # Supprime purement et simplement cette ligne : le defaut du code
         # (0.4) prendra alors le relais naturellement.
         conn.execute("DELETE FROM config_overrides WHERE key='SPOT_ACCUM_TTP_ARM_PCT' AND value IN ('1.0', '1', '3.0', '3')")
+        # v4.608 : un plafond de stop Scalp de 0.3 deja enregistre en base primerait sur le nouveau defaut (0.6) : on le retire
+        conn.execute("DELETE FROM config_overrides WHERE key='SCALP_SL_CAP_PCT' AND value IN ('0.3', '0.30', '0.3 ')")
         # v4.201 — SUR DEMANDE EXPLICITE, FIX BUG CRITIQUE : un override
         # DEJA enregistre en base pour "SYMBOLS" (et "ACTIVE_COINS"),
         # datant d avant l ajout du forex cette session, continuait de

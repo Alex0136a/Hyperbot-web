@@ -2322,3 +2322,11 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
   - `ctx_h_bloc`, `ctx_h_n`, `ctx_h_net`, `ctx_h_faible` : tranche de 4 h (heure locale), nombre et net des 50 derniers trades clos de la même tranche ; `faible` = `oui` si au moins 10 trades et net négatif.
 - Hypothèses fixées avant mesure : `ctx_prof_ok=oui` meilleur que `non` ; `ctx_h_faible=oui` pire que `non`. À confirmer sur ≥ 40 nouveaux trades, comptés par vague, avant tout filtre.
 - `BOT_VERSION` et `UI_VERSION` = 4.607.
+
+## v4.608 — Stop Scalp plafonné à 0,60 % au lieu de 0,30 % (taille inchangée)
+- **Un seul changement :** `SCALP_SL_CAP_PCT` 0,30 → 0,60. Le stop adaptatif à la volatilité (1,5 ATR 5 min, v4.511/v4.569) n'est plus écrasé par le plafond de 0,30 % ; la taille (90 $ notionnel) reste la même, donc la perte maximale par trade augmente (jusqu'à environ 0,54 $ contre 0,27 $ hors saut de prix). Objectif, filtres et reste inchangés.
+- **Pourquoi :** sur 103 trades (03–05/12), 44 sortent en stop (−20,71 $) ; pour 35 d'entre eux, le suivi après sortie montre qu'un stop ×2 sur 3 h aurait donné −5,6 % au lieu de −14,1 % (en % du prix, sans frais), mais seulement 6 vagues sur 17 sont meilleures : gain concentré, exploratoire.
+- **À mesurer :** ≥ 100 trades, comptés par vague, avant de conclure ; pas de passage en réel avant confirmation. Les colonnes `stop_h*` du CSV (×1,5 / ×2 du stop réel) permettent de comparer.
+- Si `SCALP_SL_CAP_PCT` est enregistré dans les réglages (base), il garde son ancienne valeur : vérifier qu'il affiche 0.6 après déploiement.
+- `BOT_VERSION` et `UI_VERSION` = 4.608.
+- `db.py` : au démarrage, un éventuel réglage enregistré `SCALP_SL_CAP_PCT = 0.3` est supprimé pour que le nouveau défaut 0.6 s'applique.
