@@ -2314,3 +2314,11 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
 - **Aucun effet** sur les décisions : le refus est identique à avant, seule son inscription s'ajoute (désactivable avec `SCALP_REFUS_JOURNAL_ON` = 0, comme les autres codes).
 - **Limites** : le journal garde les 2 000 derniers événements ; seuls les refus après cette version sont inscrits. Les refus « ascenseur / pente » (v4.490), « marché non confirmé », « veto H4 » et « panier / poursuite » dans la continuation ne sont pas tous inscrits : à voir si on veut les ajouter.
 - **À mesurer** (≈ 100 refus par code, comptés par vague d'actifs refusés au même moment) : les signaux refusés par `h1strong` et `room` auraient-ils été gagnants ou perdants (`resultat %` net des frais) ? Si les refusés perdent nettement, le filtre est utile ; s'ils gagnent autant que les entrées prises, il coûte des gains.
+
+## v4.607 — Contexte « gagnants récents » et tranche d'heures dynamique (mesure seule)
+- **Aucune décision de trading modifiée.** Le CSV d'historique gagne 9 colonnes `ctx_*`, calculées dans la page à l'export et de façon causale (seules les données antérieures à l'ouverture du trade sont utilisées), pour les trades Auto zone :
+  - `ctx_prof_n`, `ctx_prof_atr15`, `ctx_prof_rr` : nombre (≥ 5 requis) et médianes ATR15 de zone / rapport gain-risque des trades gagnants clos dans les 24 h précédentes (le « profil du jour »).
+  - `ctx_atr15_ratio`, `ctx_prof_ok` : ATR15 de zone du trade rapporté à la médiane du profil ; `oui` si ≥ 1.
+  - `ctx_h_bloc`, `ctx_h_n`, `ctx_h_net`, `ctx_h_faible` : tranche de 4 h (heure locale), nombre et net des 50 derniers trades clos de la même tranche ; `faible` = `oui` si au moins 10 trades et net négatif.
+- Hypothèses fixées avant mesure : `ctx_prof_ok=oui` meilleur que `non` ; `ctx_h_faible=oui` pire que `non`. À confirmer sur ≥ 40 nouveaux trades, comptés par vague, avant tout filtre.
+- `BOT_VERSION` et `UI_VERSION` = 4.607.
