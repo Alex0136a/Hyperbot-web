@@ -2342,3 +2342,10 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
 - Hypothèse fixée avant mesure : `ctx_actif_faible = oui` pire que `non` (HYPE −10,82 $ sur 109 trades, SUI +4,58 $ sur 116 dans l'historique). À confirmer sur ≥ 40 nouveaux trades, comptés par vague, avant tout filtre.
 - Principe de développement : toute évolution s'applique aux deux modes (Paper et Live) en même temps ; les ordres sur zone partagent le moteur, `ZONEORD_LIVE` ne fait que changer le mode d'exécution.
 - `BOT_VERSION` et `UI_VERSION` = 4.610.
+
+## v4.611 — Objectif Scalp proportionnel au stop (Paper et Live)
+- **Un seul changement :** `SCALP_TP_RR` = 2,0. L'objectif devient `max(objectif actuel, 2 × stop final)` après le plafond de stop (v4.608). L'armement du suiveur complémentaire (`SCALP_TTP_ARM_PCT`) est relevé au même niveau pour ne pas sortir avant l'objectif ; les suiveurs (0,2 %) ne changent pas. L'objectif ne diminue jamais ; `SCALP_TP_RR = 0` rétablit l'ancien comportement. Mode oscillation et signaux « principes » inchangés. Même code pour Paper et Live.
+- **Pourquoi (exploratoire) :** rejeu M5 sur 45 trades Scalp (03–05/12) avec un cadre unique stop 1,5 ATR5 / objectif 3 ATR5 : +28,11 $ contre +9,40 $ réel, 16 combinaisons sur 16 positives ; mais rejeu sans glissement, 3 jours, shorts surtout, ~15 vagues.
+- **Effet attendu :** stop 0,3 % → objectif inchangé (0,6 %) ; stop 0,5 % → 1,0 % ; stop 0,6 % → 1,2 %. Visible dans `regles_asc` (« objectif relevé … »).
+- **À mesurer :** ≥ 100 trades après v4.611, par vague ; comparer avec v4.608. Annulation : `SCALP_TP_RR = 0`.
+- `BOT_VERSION` et `UI_VERSION` = 4.611.

@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.610"
+BOT_VERSION = "4.611"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -289,6 +289,7 @@ CONFIG = {
     "SCALP_MIN_SCORE": 0, "SCALP_SHORT_MIN_SCORE": 62,
     "SCALP_TREND_MODE": 1, "SCALP_CONFIRM_BARS": 3, "SCALP_NOISE_ATR": 0.5,   # v4.429 : pas de contre-tendance ; entree seulement apres confirmation du mouvement  # v4.423 (SCALP_MIN_ATR15_PCT : 0.0 par defaut dans le code) : filtres OPTIONNELS (0 = desactive) ; ces donnees comptent dans la NOTE, elles ne bloquent plus
     "SCALP_M5_COUNTER_BLOCK": 1,       # v4.593 : pas d entree Scalp contre la tendance M5 (0 = desactive)
+    "SCALP_TP_RR": 2.0,       # v4.611 : objectif Scalp = max(objectif actuel, RR x stop) ; 0 = desactive
     "SCALP_SL_CAP_PCT": 0.60,       # v4.608 : plafond du stop Scalp en % du prix (0 = desactive) ; 0.30 jusqu a v4.607 (les rebonds stoppaient des trades qui auraient atteint l objectif)
     "SCALP_ZZ_JOURNAL_ON": 1,            # v4.597 : ZigZag M5 / M15 / H1 independant des trades + journal des pivots confirmes (observation seule)
     "SCALP_FLUX_JOURNAL_ON": 1, "SCALP_RAFALE_JOURNAL_ON": 1, "SCALP_H1STRONG_ON": 1, "SCALP_H1STRONG_MIN": 2, "SCALP_H1STRONG_SLOPE": 0.113, "SCALP_H1STRONG_CLOUD": 3.868, "SCALP_H1STRONG_CHIKOU": 3.39, "SCALP_H1STRONG_ROOM": 1.3,          # v4.599 : flux acheteur/vendeur (5/15/30 min avant, 15/30/60 min apres) joint a chaque rupture de liquidite, trade et signal refuse (observation seule)

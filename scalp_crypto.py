@@ -4431,6 +4431,16 @@ class ScalpEngine:
         sl_soft, sl_hard, cap_ap = self.sl_cap_apply(sl_soft, sl_hard, c.get("SCALP_SL_CAP_PCT", 0), c.get("SCALP_ASC_HARD_MULT", 2.0))      # v4.592 : plafond du stop (tous les types de signal)
         if cap_ap and asc is not None:
             asc["rules"].append(f"stop plafonné à {float(c.get('SCALP_SL_CAP_PCT', 0)):g} %")
+        ttp_arm_eff = float(c.get("SCALP_TTP_ARM_PCT", 0.6))
+        rr_tp = float(c.get("SCALP_TP_RR", 0) or 0)
+        if rr_tp > 0 and (not osc) and conf_res is None:      # v4.611 : objectif proportionnel au stop (risque / rendement), tous modes ; ne reduit jamais l objectif
+            tp_base = float(tp_cont) if tp_cont else (float(c.get("SCALP_CONT_TP_PCT", 0.6)) if cont else float(c.get("SCALP_TP_PCT", 0.6)))
+            tp_new = max(tp_base, rr_tp * sl_soft)
+            if tp_new > tp_base + 1e-9:
+                if asc is not None:
+                    asc["rules"].append(f"objectif relevé {tp_base:g} % → {tp_new:.2f} % ({rr_tp:g} × stop)")
+                tp_cont = tp_new
+                ttp_arm_eff = max(ttp_arm_eff, tp_new)      # le suiveur complementaire ne doit pas sortir avant l objectif
         if fixed:
             notional = base_notional      # v4.567 : taille unique, aucune reduction
         cluster_before = self._cluster_count(sig["side"], mode)
@@ -4443,7 +4453,7 @@ class ScalpEngine:
         if int(c.get("SCALP_RUN_ENABLED", 1)):     # v4.434 : laisser courir apres l objectif ; sortie si le prix recule de X % depuis son plus haut
             params.update({"tp_run": True, "tp_run_lock_pct": 0.0, "tp_run_trail_pct": (osc["trail_pct"] if osc else (trail_cont or float(c.get("SCALP_RUN_TRAIL_PCT", 0.2))))})
         if int(c.get("SCALP_TTP_ON", 1)) and float(c.get("SCALP_TTP_ARM_PCT", 0.6)) > 0:      # v4.572 : TTP complementaire : arme a +X % du prix, sortie si le prix recule de Y % depuis son pic
-            params.update({"ttp_arm_pct": float(c.get("SCALP_TTP_ARM_PCT", 0.6)), "ttp_trail_pct": float(c.get("SCALP_TTP_TRAIL_PCT", 0.2))})
+            params.update({"ttp_arm_pct": ttp_arm_eff, "ttp_trail_pct": float(c.get("SCALP_TTP_TRAIL_PCT", 0.2))})
         if int(c.get("SCALP_BE_ENABLED", 0)):      # v4.445 : stop au seuil de rentabilite apres un gain de X %
             params.update({"be_arm_pct": (be_arm_cont or self._be_arm_mode(sig, osc)), "be_lock_pct": float(c.get("SCALP_BE_LOCK_PCT", 0.1))})
         if int(c.get("SCALP_LADDER_ON", 0)):      # v4.524 : echelle de verrous TP1 / TP2 / TP3, puis suiveur
