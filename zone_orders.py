@@ -6,7 +6,7 @@ import threading
 
 import mtf_analysis as mtf
 
-DEFAULTS = {"ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_LOCK_ARM_FRAC": 0.33, "ZONEORD_LOCK_FRACTION": 0.5, "ZONEORD_HOLD_H": 6, "ZONEORD_RECENT_ON": 1, "ZONEORD_REC_GRACE_H": 2.0, "ZONEORD_REC_TREND_H1": 1, "ZONEORD_REC_HOURS": 10, "ZONEORD_REC_MIN_VISITS": 2, "ZONEORD_REC_MERGE_ATR": 0.6, "ZONEORD_REC_ZONE_WIDTH_ATR": 2.0, "ZONEORD_REC_MAX_DIST_FRAC": 0.6, "ZONEORD_REC_MIN_RANGE_ATR": 6.0, "ZONEORD_REC_SL_ATR": 1.0, "ZONEORD_REC_BREAK_ATR": 1.0, "ZONEORD_M15_COUNTER_BLOCK": 1, "ZONEORD_JOURNAL_ON": 1, "ZONEORD_REC_EXPIRY_H": 4, "ZONEORD_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI"], "ZONEORD_ZONE_MAX_WIDTH_ATR": 1.0, "ZONEORD_ZONE_H4": 1, "ZONEORD_MIN_TOUCHES": 2, "ZONEORD_MIN_DIST_ATR": 0.1, "ZONEORD_SL_MAX_ATR": 1.0, "ZONEORD_MAX_DIST_ATR": 1.5,
+DEFAULTS = {"ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_LOCK_ARM_FRAC": 0.33, "ZONEORD_LOCK_FRACTION": 0.5, "ZONEORD_HOLD_H": 6, "ZONEORD_RECENT_ON": 1, "ZONEORD_REC_GRACE_H": 2.0, "ZONEORD_REC_TREND_H1": 1, "ZONEORD_REC_HOURS": 10, "ZONEORD_REC_MIN_VISITS": 2, "ZONEORD_REC_MERGE_ATR": 0.6, "ZONEORD_REC_ZONE_WIDTH_ATR": 2.0, "ZONEORD_REC_MAX_DIST_FRAC": 0.6, "ZONEORD_REC_MIN_RANGE_ATR": 6.0, "ZONEORD_REC_SL_ATR": 1.0, "ZONEORD_REC_BREAK_ATR": 1.0, "ZONEORD_M15_COUNTER_BLOCK": 1, "ZONEORD_JOURNAL_ON": 1, "ZONEORD_REC_EXPIRY_H": 4, "ZONEORD_BTC_ON": 1, "ZONEORD_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI"], "ZONEORD_ZONE_MAX_WIDTH_ATR": 1.0, "ZONEORD_ZONE_H4": 1, "ZONEORD_MIN_TOUCHES": 2, "ZONEORD_MIN_DIST_ATR": 0.1, "ZONEORD_SL_MAX_ATR": 1.0, "ZONEORD_MAX_DIST_ATR": 1.5,
             "ZONEORD_CONFIRM_PCT": 0.1, "ZONEORD_SL_BUFFER_ATR": 0.3, "ZONEORD_SL_MAX_PCT": 6.0, "ZONEORD_MIN_RR": 1.5, "ZONEORD_MAX_RR": 4.0, "ZONEORD_TP_BUFFER_PCT": 0.3,
             "ZONEORD_NOTIONAL_USD": 60.0, "ZONEORD_LEVERAGE": 3, "ZONEORD_MAX_ORDERS": 5, "ZONEORD_EXPIRY_H": 48, "ZONEORD_BREAK_ATR": 0.5, "ZONEORD_TRAIL_PCT": 1.0}
 
@@ -315,7 +315,32 @@ class ZoneOrders:
         tp = min(tp, c["ZONEORD_MAX_RR"] * sl)          # objectif plafonne : la zone opposee peut etre tres loin ; ensuite le suiveur laisse courir
         return {"edge": edge, "sl_pct": round(max(sl, 0.2), 3), "tp_pct": round(tp, 3), "zone": [z["low"], z["high"]], "dist_atr": round(dist, 2)}, None
 
+    def btc_against(self, side):
+        """v4.612 : raison de refuser un ordre contre la tendance H1 de BTC (dernier cloture H1 de BTC du mauvais cote de sa moyenne exponentielle 20 H1), ou None. Meme regle en Paper et en Live."""
+        try:
+            if not int(float(self.c("ZONEORD_BTC_ON") or 0)):
+                return None
+            cache = getattr(self, "_btc_h1", None)
+            if cache is None or time.time() - cache[0] > 60:
+                cs = self.bot._mtf_candles("BTC", "1h", 60, cache_only=True) or []
+                cl = [float(x["c"]) for x in cs]
+                if len(cl) < 30:
+                    return None
+                ema, al = cl[0], 2.0 / 21.0
+                for x in cl[1:]:
+                    ema = al * x + (1 - al) * ema
+                cache = self._btc_h1 = (time.time(), 1 if cl[-1] > ema else (-1 if cl[-1] < ema else 0))
+            pos = cache[1]
+            if (side == "long" and pos < 0) or (side == "short" and pos > 0):
+                return "contre la tendance H1 de BTC (" + ("sous" if pos < 0 else "au-dessus de") + " sa moyenne 20 H1)"
+        except Exception:
+            return None
+        return None
+
     def contradiction(self, item, v):
+        bw = self.btc_against(item.get("direction"))      # v4.612 : un ordre programme est annule si BTC passe contre lui
+        if bw:
+            return bw
         """Pur : raison d'annuler un ordre programme (zone cassee, tendance retournee, zone disparue), ou None."""
         zo = item.get("zone_order") or {}
         if zo.get("recent"):
@@ -580,6 +605,15 @@ class ZoneOrders:
             for side in ("long", "short"):
                 if any(i["ticker"] == t and i["direction"] == side for i in self._mine()):
                     msgs.append(f"{side} : ordre déjà programmé")
+                    continue
+                bw = self.btc_against(side)      # v4.612
+                if bw:
+                    msgs.append(f"{side} : {bw}")
+                    k_ = (t, side)
+                    last_ = getattr(self, "_btc_log", {}).get(k_, 0)
+                    if time.time() - last_ > 1800:
+                        self._btc_log = {**getattr(self, "_btc_log", {}), k_: time.time()}
+                        self.manual._log(f"ordre sur zone {t} {side} refusé : {bw}", "info")
                     continue
                 pl, why = (self.plan_recent(side, v, c) if v.get("recent") else self.plan(side, v, c))
                 if pl is None:

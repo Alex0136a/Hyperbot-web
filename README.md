@@ -2349,3 +2349,9 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
 - **Effet attendu :** stop 0,3 % → objectif inchangé (0,6 %) ; stop 0,5 % → 1,0 % ; stop 0,6 % → 1,2 %. Visible dans `regles_asc` (« objectif relevé … »).
 - **À mesurer :** ≥ 100 trades après v4.611, par vague ; comparer avec v4.608. Annulation : `SCALP_TP_RR = 0`.
 - `BOT_VERSION` et `UI_VERSION` = 4.611.
+
+## v4.612 — Ordres sur zone : pas d'entrée contre la tendance H1 de BTC (Paper et Live)
+- **Un seul changement :** un ordre sur zone (long ou short) n'est plus programmé si le dernier cours de clôture H1 de BTC est du mauvais côté de sa moyenne exponentielle 20 H1 (long avec BTC sous sa moyenne, short avec BTC au-dessus) ; un ordre déjà programmé est annulé si BTC passe contre lui. Réglage `ZONEORD_BTC_ON` (1 ; 0 = désactivé). La règle s'applique à tous les actifs, BTC compris (sa propre tendance H1). Même code en Paper et en Live. Refus visibles dans la ligne de diagnostic de chaque actif et dans le journal du bot (une ligne par actif et sens, au plus toutes les 30 min).
+- **Pourquoi (exploratoire) :** sur 183 trades Auto zone (17 jours de bougies BTC), les trades contre BTC : −9,19 $ sur 53 (40 % de gagnants) ; avec BTC : +3,14 $ sur 130 (63 %) ; longs contre BTC : 3 gagnants sur 13. Un seul critère sur deux testés séparait (le mouvement BTC 4 h ne séparait pas) ; période courte, surtout baissière.
+- **À mesurer :** ≥ 40 nouveaux trades Auto zone et nombre de refus ; si les trades évités auraient été gagnants (comparaison avec les trades contre BTC pris avant), désactiver. Pas de suivi fantôme des refus dans cette version.
+- `BOT_VERSION` et `UI_VERSION` = 4.612.
