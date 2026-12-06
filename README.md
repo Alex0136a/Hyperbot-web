@@ -2336,3 +2336,9 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
 - **Pourquoi (exploratoire) :** rejeu sur bougies M5 de 189 trades Auto zone (17 j) : 44 coupés (33 perdants, 11 gagnants de gain moyen 0,19 $ contre 0,35 $), Δ net +1,65 $, positif dans les deux moitiés ; 24 combinaisons testées, 8 positives, donc une part de hasard possible. Choix assumé : accepter de perdre ~10 % des gagnants pour assainir les résultats.
 - **À mesurer :** ≥ 100 trades Auto zone, comptés par vague ; comparer le résultat des trades sortis par `HESITATION` à ce qu'aurait donné le stop initial (colonnes `stop_h*`). Si l'écart est négatif, `ZONEORD_HES_ON=0`.
 - `BOT_VERSION` et `UI_VERSION` = 4.609.
+
+## v4.610 — Contexte par actif (mesure seule, Paper et Live)
+- **Aucune décision modifiée.** Le CSV d'historique gagne 3 colonnes (Auto zone) : `ctx_actif_n`, `ctx_actif_net`, `ctx_actif_faible` = nombre et net des 30 derniers trades Auto zone clos du même actif avant l'ouverture du trade ; `faible = oui` si au moins 10 trades et net négatif. Même calcul pour les trades Paper et Live (les ordres sur zone partagent le même moteur).
+- Hypothèse fixée avant mesure : `ctx_actif_faible = oui` pire que `non` (HYPE −10,82 $ sur 109 trades, SUI +4,58 $ sur 116 dans l'historique). À confirmer sur ≥ 40 nouveaux trades, comptés par vague, avant tout filtre.
+- Principe de développement : toute évolution s'applique aux deux modes (Paper et Live) en même temps ; les ordres sur zone partagent le moteur, `ZONEORD_LIVE` ne fait que changer le mode d'exécution.
+- `BOT_VERSION` et `UI_VERSION` = 4.610.
