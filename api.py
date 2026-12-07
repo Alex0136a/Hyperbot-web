@@ -2625,6 +2625,25 @@ def get_strategy_performance(strategy: str, email: str = Depends(require_user)):
     }
 
 
+@app.get("/api/strategy-performance/{strategy}/trades")
+def get_strategy_performance_trades(strategy: str, email: str = Depends(require_user)):
+    """v4.615 : liste des trades fermes comptes dans la carte Performance d'un mode (memes filtres que /api/strategy-performance/{strategy} :
+    depuis le point de reinitialisation des statistiques), pour affichage et export CSV. Lecture seule."""
+    all_closed = db.get_all_closed_trades(since=db.get_meta("stats_reset_at"))
+    rows = []
+    for t in all_closed:
+        if (t.get("strategy") or "forex") != strategy:
+            continue
+        fee = _trade_fee_usd(t)
+        gross = t.get("pnl") or 0.0
+        rows.append({"id": t.get("id"), "actif": t.get("coin"), "sens": t.get("action"), "mode": t.get("trade_mode"),
+                     "ouverture": t.get("created_at"), "fermeture": t.get("closed_at"), "entree": t.get("entry_price"), "sortie": t.get("exit_price"),
+                     "taille_usd": t.get("size_usd"), "levier": t.get("leverage"), "pnl_brut": round(gross, 4), "frais": round(fee, 4),
+                     "net": round(_row_pnl(t), 4), "pic_gain_pct": t.get("peak_pnl_pct"), "creux_pct": t.get("pnl_min_pct"), "motif": t.get("reason")})
+    rows.reverse()      # le plus recent d'abord
+    return {"strategy": strategy, "n": len(rows), "net": round(sum(r["net"] for r in rows), 4), "since": db.get_meta("stats_reset_at"), "trades": rows}
+
+
 @app.get("/api/entry-diagnostics")
 def get_entry_diagnostics_all(email: str = Depends(require_user)):
     """v4.40 — SUR DEMANDE EXPLICITE, suite a un ecart de 13h sans aucun

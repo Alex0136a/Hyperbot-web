@@ -2369,3 +2369,9 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
 - **À mesurer :** résultat par actif sur ≥ 40 trades pour les trois nouveaux, comptés par vague ; retirer un actif qui perd nettement. **Attention :** si une liste `ZONEORD_SYMBOLS` est déjà enregistrée dans la configuration du bot, elle prime sur ce défaut et doit être mise à jour.
 - `BOT_VERSION` et `UI_VERSION` = 4.614.
 
+## v4.615 — Performance : cliquer sur le résultat ouvre les trades, avec export CSV (Paper et Live)
+- **Un seul changement (interface, aucune règle de trading modifiée) :** dans l'onglet Performance, le montant net de chaque carte est cliquable (« 👁 voir les trades ») : une fenêtre liste les trades fermés comptés dans ce résultat (même filtre que la carte : depuis la réinitialisation des statistiques), du plus récent au plus ancien, avec un bouton **⬇ CSV** (séparateur `;`, virgule décimale, comme les autres exports).
+- Nouvelle lecture seule : `GET /api/strategy-performance/{mode}/trades` (colonnes : id, actif, sens, mode, ouverture, fermeture, entrée, sortie, taille, levier, pnl_brut, frais, net, pic_gain_pct, creux_pct, motif). La somme de la colonne `net` égale le montant de la carte.
+- Limite : ces cartes couvrent les modes historiques (Scalp Forex, Accumulation, Funding, Spot-Accum, Swing Support, Tendance) ; le Scalp crypto et Auto zone gardent leur export CSV détaillé dans l'historique.
+- `BOT_VERSION` et `UI_VERSION` = 4.615.
+

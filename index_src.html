@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.614";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.615";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -2448,6 +2448,19 @@ function App() {
   }, [token, tab, paperSubTab]);
   const [strategyPerf, setStrategyPerf] = useState({});
   const [strategyPerfLoading, setStrategyPerfLoading] = useState(false);
+  const [perfDetail, setPerfDetail] = useState(null);       // v4.615 : trades derriere le resultat d une carte Performance
+  const openPerfDetail = async (m, label) => {
+    setPerfDetail({m, label, loading:true, rows:[]});
+    try { const r = await apiCall(`/api/strategy-performance/${m}/trades`, "GET", null, token); setPerfDetail({m, label, loading:false, rows:r.trades||[], net:r.net, since:r.since}); }
+    catch(e) { setPerfDetail({m, label, loading:false, rows:[], err:String((e&&e.message)||e)}); }
+  };
+  const perfDetailCsv = () => {
+    const d = perfDetail; if (!d || !d.rows.length) return;
+    const head = Object.keys(d.rows[0]); const f = v => (v===null||v===undefined) ? "" : String(v).replace(".",",").replace(/;/g,",").replace(/[\r\n]+/g," ");
+    const csv = "\uFEFF" + [head.join(";"), ...d.rows.map(r=>head.map(k=>f(r[k])).join(";"))].join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8;"}));
+    a.download = `performance_${d.m}_${new Date().toISOString().slice(0,10)}.csv`; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  };
   const [showMarketPanel, setShowMarketPanel] = useState(false);
   // v4.306 — charge le point de reinitialisation des statistiques a la
   // premiere ouverture de l onglet Historique (pas a chaque re-render).
@@ -4927,7 +4940,7 @@ Confirmer ?`
                             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
                               <div><div style={{fontSize:15,fontWeight:700,color:"#e2e8f0"}}>{perf.open_trades}/{perf.total_trades}</div><div style={{fontSize:8,color:"#94a3b8"}}>OUVERTS/TOTAL</div></div>
                               <div><div style={{fontSize:15,fontWeight:700,color:"#fbbf24"}}>{perf.win_rate}%</div><div style={{fontSize:8,color:"#94a3b8"}}>WIN RATE</div></div>
-                              <div style={{gridColumn:"span 2"}}><div style={{fontSize:15,fontWeight:700,color:perf.net_pnl>=0?"#34d399":"#f87171"}}>{perf.net_pnl>=0?"+":""}{perf.net_pnl.toFixed(2)} USDC</div><div style={{fontSize:8,color:"#94a3b8"}}>{perf.fees_on?"NET (après frais)":"NET"}</div></div>
+                              <div style={{gridColumn:"span 2",cursor:"pointer"}} onClick={()=>openPerfDetail(m, meta.label)} title="Voir les trades derrière ce résultat (et les télécharger en CSV)"><div style={{fontSize:15,fontWeight:700,color:perf.net_pnl>=0?"#34d399":"#f87171",textDecoration:"underline dotted"}}>{perf.net_pnl>=0?"+":""}{perf.net_pnl.toFixed(2)} USDC</div><div style={{fontSize:8,color:"#94a3b8"}}>{perf.fees_on?"NET (après frais)":"NET"} · 👁 voir les trades</div></div>
                               {perf.refreshed_at && <div style={{gridColumn:"span 2",fontSize:8,color:"#64748b"}}>calculé à {new Date(perf.refreshed_at*1000).toLocaleTimeString("fr-FR")}{perf.since?" · depuis la réinitialisation":""}</div>}
                               {perf.total_fees_paid>0 && (
                                 <div style={{gridColumn:"span 2"}}><div style={{fontSize:12,fontWeight:700,color:"#94a3b8"}}>-{perf.total_fees_paid.toFixed(2)} USDC</div><div style={{fontSize:8,color:"#64748b"}}>FRAIS HYPERLIQUID (estimés, live uniquement)</div></div>
@@ -4937,6 +4950,36 @@ Confirmer ?`
                         </div>
                       );
                     })}
+                  </div>
+                )}
+                {perfDetail && (
+                  <div style={{position:"fixed",inset:0,background:"#000000cc",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:10}} onClick={()=>setPerfDetail(null)}>
+                    <div style={{background:"#0a0e1a",border:"1px solid #334155",borderRadius:10,padding:14,width:"100%",maxWidth:720,maxHeight:"88vh",display:"flex",flexDirection:"column"}} onClick={e=>e.stopPropagation()}>
+                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginBottom:8,flexWrap:"wrap"}}>
+                        <div style={{fontSize:13,fontWeight:700,color:"#e2e8f0"}}>{perfDetail.label} — {perfDetail.rows.length} trade(s){perfDetail.net!=null?` · net ${perfDetail.net>=0?"+":""}${Number(perfDetail.net).toFixed(2)} USDC`:""}</div>
+                        <div style={{display:"flex",gap:6}}>
+                          <button onClick={perfDetailCsv} disabled={!perfDetail.rows.length} style={{background:"#05301622",border:"1px solid #34d399",borderRadius:6,padding:"6px 12px",color:"#34d399",fontSize:11,cursor:"pointer",fontWeight:700}}>⬇ CSV</button>
+                          <button onClick={()=>setPerfDetail(null)} style={{background:"transparent",border:"1px solid #475569",borderRadius:6,padding:"6px 12px",color:"#94a3b8",fontSize:11,cursor:"pointer"}}>Fermer</button>
+                        </div>
+                      </div>
+                      <div style={{fontSize:9,color:"#64748b",marginBottom:6}}>Trades fermés comptés dans cette carte{perfDetail.since?" (depuis la réinitialisation)":""}, du plus récent au plus ancien.</div>
+                      <div style={{overflow:"auto",flex:1}}>
+                        {perfDetail.loading ? <div style={{fontSize:11,color:"#94a3b8"}}>Chargement…</div> : perfDetail.err ? <div style={{fontSize:11,color:"#f87171"}}>Erreur : {perfDetail.err}</div> : !perfDetail.rows.length ? <div style={{fontSize:11,color:"#94a3b8"}}>Aucun trade fermé.</div> : (
+                          <table style={{width:"100%",borderCollapse:"collapse",fontSize:10,color:"#cbd5e1"}}>
+                            <thead><tr style={{color:"#94a3b8",textAlign:"left",position:"sticky",top:0,background:"#0a0e1a"}}>{["Fermé","Actif","Sens","Entrée","Sortie","Frais","Net","Motif"].map(t=><th key={t} style={{padding:"4px 6px",fontWeight:600}}>{t}</th>)}</tr></thead>
+                            <tbody>{perfDetail.rows.map(r=>(
+                              <tr key={r.id} style={{borderTop:"1px solid #1e293b"}}>
+                                <td style={{padding:"3px 6px",whiteSpace:"nowrap"}}>{r.fermeture?new Date(r.fermeture).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):""}</td>
+                                <td style={{padding:"3px 6px"}}>{r.actif}</td><td style={{padding:"3px 6px"}}>{r.sens}</td>
+                                <td style={{padding:"3px 6px"}}>{r.entree}</td><td style={{padding:"3px 6px"}}>{r.sortie}</td>
+                                <td style={{padding:"3px 6px"}}>{Number(r.frais).toFixed(2)}</td>
+                                <td style={{padding:"3px 6px",fontWeight:700,color:r.net>=0?"#34d399":"#f87171"}}>{r.net>=0?"+":""}{Number(r.net).toFixed(2)}</td>
+                                <td style={{padding:"3px 6px",color:"#94a3b8"}}>{r.motif}</td>
+                              </tr>))}</tbody>
+                          </table>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
