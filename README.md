@@ -2363,3 +2363,9 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
 - **À mesurer :** colonne CSV `mode_tendance` = oui ; ≥ 40 trades en mode tendance, comptés par vague, par sens et par régime de marché ; comparer au résultat du réglage normal sur les mêmes conditions. Désactiver si les longs en mode tendance perdent.
 - `BOT_VERSION` et `UI_VERSION` = 4.613.
 
+## v4.614 — Ordres sur zone : 3 actifs de plus (Paper et Live)
+- **Un seul changement :** `ZONEORD_SYMBOLS` passe de BTC, ETH, HYPE, TAO, SUI à **+ SOL, LINK, AAVE** (8 actifs). Même moteur et mêmes règles pour les trois (filtre BTC v4.612, mode tendance v4.613) ; Paper et Live ensemble (`ZONEORD_LIVE` ne change que le mode d'exécution).
+- **Pourquoi (exploratoire) :** ces trois actifs ont un historique Daily suffisant, un suivi du flux et un écart achat/vente faible, et le mode tendance simulé sur 17 jours y est positif dans les deux moitiés (LINK +0,71 %, SOL +0,66 %, AAVE +0,33 % par trade). Écartés : NEAR (2e moitié négative), actifs sans historique Daily ou sans flux, écarts élevés (EIGEN, RENDER, WIF). Réserve : 17 jours de baisse ; HYPE (déjà présent) n'est pas positif avec ce réglage.
+- **À mesurer :** résultat par actif sur ≥ 40 trades pour les trois nouveaux, comptés par vague ; retirer un actif qui perd nettement. **Attention :** si une liste `ZONEORD_SYMBOLS` est déjà enregistrée dans la configuration du bot, elle prime sur ce défaut et doit être mise à jour.
+- `BOT_VERSION` et `UI_VERSION` = 4.614.
+
