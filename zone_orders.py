@@ -6,7 +6,7 @@ import threading
 
 import mtf_analysis as mtf
 
-DEFAULTS = {"ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_LOCK_ARM_FRAC": 0.33, "ZONEORD_LOCK_FRACTION": 0.5, "ZONEORD_HOLD_H": 6, "ZONEORD_RECENT_ON": 1, "ZONEORD_REC_GRACE_H": 2.0, "ZONEORD_REC_TREND_H1": 1, "ZONEORD_REC_HOURS": 10, "ZONEORD_REC_MIN_VISITS": 2, "ZONEORD_REC_MERGE_ATR": 0.6, "ZONEORD_REC_ZONE_WIDTH_ATR": 2.0, "ZONEORD_REC_MAX_DIST_FRAC": 0.6, "ZONEORD_REC_MIN_RANGE_ATR": 6.0, "ZONEORD_REC_SL_ATR": 1.0, "ZONEORD_REC_BREAK_ATR": 1.0, "ZONEORD_M15_COUNTER_BLOCK": 1, "ZONEORD_JOURNAL_ON": 1, "ZONEORD_REC_EXPIRY_H": 4, "ZONEORD_BTC_ON": 1, "ZONEORD_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI"], "ZONEORD_ZONE_MAX_WIDTH_ATR": 1.0, "ZONEORD_ZONE_H4": 1, "ZONEORD_MIN_TOUCHES": 2, "ZONEORD_MIN_DIST_ATR": 0.1, "ZONEORD_SL_MAX_ATR": 1.0, "ZONEORD_MAX_DIST_ATR": 1.5,
+DEFAULTS = {"ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_LOCK_ARM_FRAC": 0.33, "ZONEORD_LOCK_FRACTION": 0.5, "ZONEORD_HOLD_H": 6, "ZONEORD_RECENT_ON": 1, "ZONEORD_REC_GRACE_H": 2.0, "ZONEORD_REC_TREND_H1": 1, "ZONEORD_REC_HOURS": 10, "ZONEORD_REC_MIN_VISITS": 2, "ZONEORD_REC_MERGE_ATR": 0.6, "ZONEORD_REC_ZONE_WIDTH_ATR": 2.0, "ZONEORD_REC_MAX_DIST_FRAC": 0.6, "ZONEORD_REC_MIN_RANGE_ATR": 6.0, "ZONEORD_REC_SL_ATR": 1.0, "ZONEORD_REC_BREAK_ATR": 1.0, "ZONEORD_M15_COUNTER_BLOCK": 1, "ZONEORD_JOURNAL_ON": 1, "ZONEORD_REC_EXPIRY_H": 4, "ZONEORD_BTC_ON": 1, "ZONEORD_TREND_ON": 1, "ZONEORD_TREND_SL_PCT": 2.0, "ZONEORD_TREND_TP_PCT": 6.0, "ZONEORD_TREND_LOCK_ARM": 1.5, "ZONEORD_TREND_LOCK_FRAC": 0.5, "ZONEORD_TREND_HOLD_H": 24, "ZONEORD_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI"], "ZONEORD_ZONE_MAX_WIDTH_ATR": 1.0, "ZONEORD_ZONE_H4": 1, "ZONEORD_MIN_TOUCHES": 2, "ZONEORD_MIN_DIST_ATR": 0.1, "ZONEORD_SL_MAX_ATR": 1.0, "ZONEORD_MAX_DIST_ATR": 1.5,
             "ZONEORD_CONFIRM_PCT": 0.1, "ZONEORD_SL_BUFFER_ATR": 0.3, "ZONEORD_SL_MAX_PCT": 6.0, "ZONEORD_MIN_RR": 1.5, "ZONEORD_MAX_RR": 4.0, "ZONEORD_TP_BUFFER_PCT": 0.3,
             "ZONEORD_NOTIONAL_USD": 60.0, "ZONEORD_LEVERAGE": 3, "ZONEORD_MAX_ORDERS": 5, "ZONEORD_EXPIRY_H": 48, "ZONEORD_BREAK_ATR": 0.5, "ZONEORD_TRAIL_PCT": 1.0}
 
@@ -314,6 +314,25 @@ class ZoneOrders:
             return None, f"gain visé trop faible ({tp:.2f} % pour un stop de {sl:.2f} %, {zt})"
         tp = min(tp, c["ZONEORD_MAX_RR"] * sl)          # objectif plafonne : la zone opposee peut etre tres loin ; ensuite le suiveur laisse courir
         return {"edge": edge, "sl_pct": round(max(sl, 0.2), 3), "tp_pct": round(tp, 3), "zone": [z["low"], z["high"]], "dist_atr": round(dist, 2)}, None
+
+    def trend_aligned(self, t, side):
+        """v4.613 : vrai si H1, H4 et Daily sont toutes dans le sens de l'ordre (derniere cloture du bon cote de sa moyenne exponentielle : 20 en H1 et H4, 5 en Daily).
+        Meme regle en Paper et en Live (miroir pour les longs). Toute erreur ou historique insuffisant -> False (comportement normal)."""
+        try:
+            want = 1 if side == "long" else -1
+            for tf, n, span in (("1h", 60, 20), ("4h", 60, 20), ("1d", 30, 5)):
+                cs = self.bot._mtf_candles(t, tf, n, cache_only=True) or []
+                cl = [float(x["c"]) for x in cs]
+                if len(cl) < max(span + 5, 12):
+                    return False
+                ema, al = cl[0], 2.0 / (span + 1.0)
+                for x in cl[1:]:
+                    ema = al * x + (1 - al) * ema
+                if (1 if cl[-1] > ema else (-1 if cl[-1] < ema else 0)) != want:
+                    return False
+            return True
+        except Exception:
+            return False
 
     def btc_against(self, side):
         """v4.612 : raison de refuser un ordre contre la tendance H1 de BTC (dernier cloture H1 de BTC du mauvais cote de sa moyenne exponentielle 20 H1), ou None. Meme regle en Paper et en Live."""
@@ -637,11 +656,14 @@ class ZoneOrders:
 
     def _submit(self, t, side, v, pl, c):
         up = side == "long"
+        tm = bool(int(c.get("ZONEORD_TREND_ON", 0))) and self.trend_aligned(t, side)      # v4.613 : cas exceptionnel, H1 + H4 + Daily alignees : le trade suit la tendance jusqu'au bout
+        if tm:
+            pl = {**pl, "sl_pct": max(float(pl["sl_pct"]), float(c["ZONEORD_TREND_SL_PCT"])), "tp_pct": float(c["ZONEORD_TREND_TP_PCT"])}
         trail = max(float(c["ZONEORD_TRAIL_PCT"]), 0.25 * pl["sl_pct"]) if not pl.get("recent") else max(0.5 * pl["sl_pct"], 0.15)
         params = {"strategy": "libre", "ticker": t, "direction": side, "market": "perp", "mode": ("live" if int(self.c("ZONEORD_LIVE")) else "paper"), "confirm_live": bool(int(self.c("ZONEORD_LIVE"))), "execution": "bounce_up" if up else "bounce_down",
                   "trigger_price": pl["edge"], "confirm_pct": c["ZONEORD_CONFIRM_PCT"], "leverage": int(c["ZONEORD_LEVERAGE"]), "notional_usd": c["ZONEORD_NOTIONAL_USD"],
                   "sl_pct": pl["sl_pct"], "tp_pct": pl["tp_pct"], "tp_run": True, "tp_run_lock_pct": 0.0, "tp_run_trail_pct": round(trail, 3),
-                  "expiry_hours": (c["ZONEORD_REC_EXPIRY_H"] if pl.get("recent") else c["ZONEORD_EXPIRY_H"]), "require_valid": False, "no_ttp": True, **self.lock_params(pl["tp_pct"], c)}
+                  "expiry_hours": (c["ZONEORD_REC_EXPIRY_H"] if pl.get("recent") else c["ZONEORD_EXPIRY_H"]), "require_valid": False, "no_ttp": True, **(self.lock_params(pl["tp_pct"], c) if not tm else {"lock_arm_pct": float(c["ZONEORD_TREND_LOCK_ARM"]), "lock_fraction": float(c["ZONEORD_TREND_LOCK_FRAC"])})}
         fl0 = self.flow_info(t, subscribe=True)      # v4.537 : avant le verrou (l'abonnement a la volee peut toucher le reseau)
         try:
             with self.manual.lock:
@@ -659,6 +681,11 @@ class ZoneOrders:
                                          f"{'un rebond' if up else 'un recul'} de {c['ZONEORD_CONFIRM_PCT']:g} % après retour au niveau ; annulé si la zone casse, si la tendance se retourne ou après {c['ZONEORD_EXPIRY_H']:g} h."]
                     if float(c.get("ZONEORD_HOLD_H", 0)) > 0:
                         it["max_hold_h"] = float(c["ZONEORD_HOLD_H"])
+                    if tm:
+                        it["trend_mode"] = True
+                        it["max_hold_h"] = float(c["ZONEORD_TREND_HOLD_H"])
+                        it["reasons"] = list(it.get("reasons") or []) + [f"📐 Mode tendance (v4.613) : H1, H4 et Daily alignées dans le sens du trade : stop large {pl['sl_pct']:g} %, verrou dès +{c['ZONEORD_TREND_LOCK_ARM']:g} % "
+                                                                         f"(garantit {int(c['ZONEORD_TREND_LOCK_FRAC'] * 100)} % du pic), durée maximale {c['ZONEORD_TREND_HOLD_H']:g} h, sans sortie d'hésitation."]
                     it["zo_v530"] = True
                     self.manual._save(it)
             return f"ordre programmé à {pl['edge']:.6g} (stop {pl['sl_pct']} %, objectif {pl['tp_pct']} %)"

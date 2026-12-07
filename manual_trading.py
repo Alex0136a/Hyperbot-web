@@ -2494,7 +2494,7 @@ class ManualTrading:
             reason = self._trend_exit_reason(item, price, sign)
         # v4.609 — SORTIE D'HESITATION (ordres sur zone, paper) : un trade ouvert depuis au moins HES_MIN minutes, qui n'a jamais gagne HES_PEAK_PCT et recule d'au moins HES_DROP_PCT, est ferme.
         # (rejeu 17 j : 189 trades, +1,65 $ ; 10 % des gagnants coupes, de gain moyen plus faible : 0,19 $ contre 0,35 $.)
-        if (not reason and item.get("zone_order") and int(self.cfg.get("ZONEORD_HES_ON", 1)) and not item.get("tp_run_armed")
+        if (not reason and item.get("zone_order") and not item.get("trend_mode") and int(self.cfg.get("ZONEORD_HES_ON", 1)) and not item.get("tp_run_armed")
                 and (time.time() - float(item.get("opened_at") or time.time())) >= float(self.cfg.get("ZONEORD_HES_MIN", 15)) * 60
                 and item["peak_pct"] < float(self.cfg.get("ZONEORD_HES_PEAK_PCT", 0.15)) and move <= -float(self.cfg.get("ZONEORD_HES_DROP_PCT", 0.15))):
             reason = "HESITATION (manuel)"
