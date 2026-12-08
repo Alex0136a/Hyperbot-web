@@ -2375,3 +2375,17 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
 - Limite : ces cartes couvrent les modes historiques (Scalp Forex, Accumulation, Funding, Spot-Accum, Swing Support, Tendance) ; le Scalp crypto et Auto zone gardent leur export CSV détaillé dans l'historique.
 - `BOT_VERSION` et `UI_VERSION` = 4.615.
 
+## v4.616 — Tendance : point d'équilibre à 3 % puis suiveur serré armé à 8 % (Paper et Live)
+- **Un seul changement (go de l'utilisateur, option 2) :** deux paliers qui ne font que **rapprocher** le stop de Tendance (jamais l'éloigner) : (1) dès que le gain maximal atteint `TRENDF_BE_ARM_PCT` = **3 %** du prix, le stop remonte (long) / descend (short) au **prix d'entrée** ; (2) dès `TRENDF_TRAIL_ARM_PCT` = **8 %**, le stop suit le meilleur prix à `TRENDF_TRAIL_TOL_PCT` = **1 %** du prix d'entrée. Le stop suiveur existant (3 × ATR H4) reste en place ; le plus serré des stops s'applique. 0 désactive un palier. En Live, le stop natif Hyperliquid suit comme avant (mêmes pas minimaux).
+- Motif de sortie visible dans l'historique/CSV : `TENDANCE STOP PROTEGE (point d equilibre)` ou `TENDANCE STOP PROTEGE (suiveur serre)`.
+- **Pourquoi (exploratoire) :** rejeu M5 sur 25 trades Tendance (BTC, ETH, SUI, TAO ; shorts ; 7 semaines de baisse) : net réel +0,90 $ ; avec ces deux paliers +8,50 $ (+7,64 $ avec 0,30 % de glissement) ; gros gagnants (pic ≥ 8 %) +8,78 $ → +11,68 $ ; perdants −8,23 $ → −4,47 $. Un suiveur armé à 4 % / 1 % était moins bon (gros gagnants +4,82 $) et une garantie de 50 % du pic dès 3 % coupait les grands pics. **Réserves :** 25 trades, tous des shorts en marché baissier, réglage choisi après avoir regardé la grille ; non testé sur PAXG / xyz (pas de bougies M5).
+- **À mesurer :** ≥ 30 nouveaux trades Tendance (par sens, y compris des longs), comparés aux 44 trades précédents (+5,39 $) ; nombre de trades sortis par chaque palier et pic atteint ensuite par ces trades (ont-ils continué ?). Annulation : `TRENDF_BE_ARM_PCT = 0` et `TRENDF_TRAIL_ARM_PCT = 0`.
+- `BOT_VERSION` et `UI_VERSION` = 4.616.
+
+## v4.617 — Tendance : taille fixe 120 $ (marge 40 $ × levier 3) (Paper et Live)
+- **Un seul changement (demande explicite de l'utilisateur) :** `TRENDF_FIXED_NOTIONAL_USD` = **120** : chaque trade Tendance prend 120 $ de notionnel (marge 40 $ × levier 3), au lieu du dimensionnement par le risque (1 % du capital ÷ distance du stop, ≈ 18 $ de notionnel en pratique, plafonné à 60 $). 0 rétablit l'ancien calcul.
+- **Live :** la même taille s'applique, **bornée par `TRENDF_LIVE_MAX_NOTIONAL_USD` (15 $ par défaut, réglage de sécurité de l'utilisateur, non modifié)**. Tendance n'ouvre d'ordres réels que si `TRENDF_LIVE_ON = 1`. Pour que le Live reprenne les 120 $, l'utilisateur doit relever lui-même ce plafond.
+- **Ordre de grandeur du risque (même historique, ×6,5) :** 44 trades Tendance : net +5,39 $ → ≈ +35 $ ; pire trade −1,15 $ → ≈ −7,5 $ ; baisse maximale du cumul −4,21 $ → ≈ −27 $ ; pire jour −1,78 $ → ≈ −11,6 $. Avec 3 trades simultanés (`TRENDF_MAX_TRADES`), la marge engagée peut atteindre 120 $. Un stop initial de 6 % coûte 7,2 $.
+- **À mesurer :** résultat par trade et baisse maximale sur les 30 premiers trades à cette taille ; comparer le pourcentage de gain (indépendant de la taille) aux 44 trades précédents.
+- `BOT_VERSION` et `UI_VERSION` = 4.617.
+

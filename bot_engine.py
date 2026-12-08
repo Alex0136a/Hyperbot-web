@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.615"
+BOT_VERSION = "4.617"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -1523,6 +1523,10 @@ PROFILE_SWING = {
     "TRENDF_EXIT_H1": 0,                  # v4.476 : sortie sur H1 : 1 = H1 franchement retournee ; 2 = H1 n est plus dans le sens (neutre inclus) ; 0 = ignoree
     "TRENDF_LOCK_ARM_PCT": 0.0,           # v4.476 : gain acquis : une fois le gain maximal >= N % du prix, on protege (0 = desactive)
     "TRENDF_LOCK_GIVEBACK_PCT": 35.0,     # v4.476 : ... on sort si le gain retombe de N % de son maximum
+    "TRENDF_FIXED_NOTIONAL_USD": 120.0,   # v4.617 : notionnel FIXE par trade ($, = marge x levier : 40 $ x 3) ; 0 = ancien dimensionnement par le risque (TRENDF_RISK_PCT, plafonne par TRENDF_MAX_NOTIONAL_USD)
+    "TRENDF_BE_ARM_PCT": 3.0,             # v4.616 : des que le gain maximal atteint N % du prix, le stop remonte au prix d'entree (0 = desactive)
+    "TRENDF_TRAIL_ARM_PCT": 8.0,          # v4.616 : des que le gain maximal atteint N % du prix, le stop suit le meilleur prix de pres (0 = desactive)
+    "TRENDF_TRAIL_TOL_PCT": 1.0,          # v4.616 : ... a N % du prix d'entree du meilleur prix
     "SUPSW_ENABLED": 0,
     "SUPSW_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI"],
     "SUPSW_SL_PCT": 5.0,                  # stop catastrophe (% du prix)
@@ -12122,6 +12126,7 @@ class BotEngine:
             "cooldown": int(c.get("TRENDF_COOLDOWN_SEC", 14400)), "h4_exit": int(c.get("TRENDF_EXIT_H4_REVERSE", 1)),
             "ignore_reserve": bool(int(c.get("TRENDF_IGNORE_RESERVE", 0))), "req_h1": bool(int(c.get("TRENDF_REQUIRE_H1", 0))),
             "h1_exit": int(c.get("TRENDF_EXIT_H1", 0)), "lock_arm": float(c.get("TRENDF_LOCK_ARM_PCT", 0.0)), "lock_give": float(c.get("TRENDF_LOCK_GIVEBACK_PCT", 35.0)),
+            "fixed": float(c.get("TRENDF_FIXED_NOTIONAL_USD", 120.0)), "be_arm": float(c.get("TRENDF_BE_ARM_PCT", 3.0)), "trail_arm": float(c.get("TRENDF_TRAIL_ARM_PCT", 8.0)), "trail_tol": float(c.get("TRENDF_TRAIL_TOL_PCT", 1.0)),
             "slip": float(c.get("FOREX_SCALP_SLIPPAGE_PCT", 0.005)), "fee": float(c.get("FEE_ROUND_TRIP_PCT", 0.09)),
         }
 
@@ -12310,6 +12315,8 @@ class BotEngine:
         far_tp = fill * 3 if side == "long" else fill * 0.1            # aucun objectif : sentinelle jamais atteinte
         capital = self.cfg.get("CAPITAL_USD", 100.0)
         notional = max(min(capital * K["risk_pct"] / stop_pct, K["max_notional"]), 10.0)
+        if K["fixed"] > 0:
+            notional = K["fixed"]                                       # v4.617 : taille fixe (120 $ = 40 $ x levier 3)
         lev_used = K["lev"]
         trade_uid = make_trade_uid("trend_follow")
         if live:
@@ -12319,6 +12326,8 @@ class BotEngine:
                 return
             cap_live = getattr(self, "live_equity_real", None) or capital
             notional = max(min(cap_live * K["risk_pct"] / stop_pct, K["max_notional"], K["live_max"]), 10.5)
+            if K["fixed"] > 0:
+                notional = max(min(K["fixed"], K["live_max"]), 10.5)      # v4.617 : meme taille fixe, bornee par le plafond reel TRENDF_LIVE_MAX_NOTIONAL_USD (reglage de securite de l utilisateur, inchange)
             size = round(notional / lev_used, 4)
             try:
                 self.exchange.update_leverage(lev_used, ticker, is_cross=not ticker.startswith("xyz:"))
@@ -12415,6 +12424,9 @@ class BotEngine:
         tf["peak_pct"] = max(tf.get("peak_pct", 0.0), gain_pct)
         tf["best"] = max(tf.get("best", entry), price) if long_side else min(tf.get("best", entry), price)
         new_sl = trf.trail_stop(side, tf["best"], tf["dist"], pos["sl"])
+        new_sl, _stage = trf.lock_stops(side, entry, tf["best"], tf.get("peak_pct", 0.0), new_sl, K["be_arm"], K["trail_arm"], K["trail_tol"])      # v4.616
+        if _stage and ((long_side and new_sl > pos["sl"]) or ((not long_side) and new_sl < pos["sl"])):
+            tf["lock_stage"] = _stage
         if (long_side and new_sl > pos["sl"]) or ((not long_side) and new_sl < pos["sl"]):
             pos["sl"] = new_sl
             tf["moved"] = True
@@ -12435,7 +12447,8 @@ class BotEngine:
         reason = None
         d1_label = h4_label = None
         if (long_side and price <= pos["sl"]) or ((not long_side) and price >= pos["sl"]):
-            reason = "TENDANCE STOP SUIVEUR" if tf.get("moved") else "TENDANCE STOP INITIAL"
+            reason = ("TENDANCE STOP PROTEGE (" + ("point d equilibre" if tf.get("lock_stage") == "be" else "suiveur serre") + ")" if tf.get("lock_stage")      # v4.616
+                      else "TENDANCE STOP SUIVEUR" if tf.get("moved") else "TENDANCE STOP INITIAL")
         elif time.time() - tf["opened_ts"] >= K["hold_days"] * 86400:
             reason = "TENDANCE DUREE MAX"
         elif trf.gain_lock(tf.get("peak_pct", 0.0), gain_pct, K["lock_arm"], K["lock_give"]):

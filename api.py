@@ -1268,6 +1268,7 @@ ADVANCED_SETTINGS = {
     "TRENDF_ENABLED":           {"label": "Tendance - actif (1) ou eteint (0). Paper, ou reel si TRENDF_LIVE_ON = 1 ; entree quand Daily ET H4 confirment, on reste tant que la tendance tient", "default": 0},
     "TRENDF_ALLOW_SHORT":       {"label": "Tendance - autoriser les SHORT quand la tendance confirmee est baissiere (1 = oui)", "default": 1},
     "TRENDF_RISK_PCT":          {"label": "Tendance - perte au stop initial = N % du capital (dimensionne la taille)", "default": 1.0},
+    "TRENDF_FIXED_NOTIONAL_USD": {"label": "Tendance - notionnel FIXE par trade ($ = marge x levier ; 120 = 40 $ x 3 ; 0 = dimensionnement par le risque)", "default": 120.0},
     "TRENDF_MAX_NOTIONAL_USD":  {"label": "Tendance - notionnel maximal par trade ($, paper)", "default": 60.0},
     "TRENDF_LEVERAGE":          {"label": "Tendance - levier (paper et reel)", "default": 3},
     "TRENDF_LIVE_ON":           {"label": "Tendance - REEL : 1 = Tendance passe de vrais ordres sur Hyperliquid (stop natif suivi automatiquement) ; 0 = paper. A n activer qu apres un echantillon paper suffisant", "default": 0},
@@ -1290,6 +1291,9 @@ ADVANCED_SETTINGS = {
     "TRENDF_EXIT_H1":           {"label": "Tendance - sortie sur H1 : 1 = H1 franchement retournee ; 2 = des que H1 n est plus dans le sens (neutre inclus) ; 0 = ignoree", "default": 0},
     "TRENDF_LOCK_ARM_PCT":      {"label": "Tendance - gain acquis : une fois le gain maximal atteint N % du prix, on le protege (0 = desactive)", "default": 0.0},
     "TRENDF_LOCK_GIVEBACK_PCT": {"label": "Tendance - gain acquis : on sort si le gain retombe de N % de son maximum (ex. 35)", "default": 35.0},
+    "TRENDF_BE_ARM_PCT":        {"label": "Tendance - point d'equilibre : des que le gain maximal atteint N % du prix, le stop remonte au prix d'entree (0 = desactive)", "default": 3.0},
+    "TRENDF_TRAIL_ARM_PCT":     {"label": "Tendance - suiveur serre : des que le gain maximal atteint N % du prix, le stop suit le meilleur prix de pres (0 = desactive)", "default": 8.0},
+    "TRENDF_TRAIL_TOL_PCT":     {"label": "Tendance - suiveur serre : tolerance en % du prix d'entree sous le meilleur prix (ex. 1)", "default": 1.0},
     # v4.353 — scalp Forex (sous-mode du Forex, PAPER uniquement)
     "FOREX_SCALP_ENABLED":         {"label": "Scalp Forex - active (1) ou eteint (0). PAPER uniquement ; le mode Forex n est pas modifie", "default": 0},
     "FOREX_SCALP_NOTIONAL_USD":    {"label": "Scalp Forex - notionnel par trade ($, paper)", "default": 30.0},
@@ -1670,8 +1674,14 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 0 et 50 % (0 = desactive)"
     if key == "TRENDF_LOCK_GIVEBACK_PCT" and not 5 <= value <= 100:
         return False, "entre 5 et 100 %"
+    if key in ("TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT") and not 0 <= value <= 50:
+        return False, "entre 0 et 50 % (0 = desactive)"
+    if key == "TRENDF_TRAIL_TOL_PCT" and not 0.1 <= value <= 10:
+        return False, "entre 0,1 et 10 %"
     if key == "TRENDF_RISK_PCT" and not 0.05 <= value <= 3:
         return False, "entre 0,05 et 3 % du capital"
+    if key == "TRENDF_FIXED_NOTIONAL_USD" and not (value == 0 or 10 <= value <= 600):
+        return False, "0 (desactive) ou entre 10 et 600 $"
     if key == "TRENDF_MAX_NOTIONAL_USD" and not 5 <= value <= 300:
         return False, "entre 5 $ et 300 $"
     if key == "TRENDF_LIVE_ON" and value not in (0, 1):
@@ -4814,7 +4824,7 @@ def supsw_export(days: int = Query(60, ge=1, le=120), email: str = Depends(requi
 _TRENDF_KEYS = ("TRENDF_ALLOW_SHORT", "TRENDF_RISK_PCT", "TRENDF_MAX_NOTIONAL_USD", "TRENDF_LEVERAGE", "TRENDF_MAX_TRADES", "TRENDF_STOP_ATR",
                 "TRENDF_MIN_STOP_PCT", "TRENDF_MAX_STOP_PCT", "TRENDF_ENTRY_MODE", "TRENDF_BREAK_BARS", "TRENDF_MIN_FLOW", "TRENDF_MAX_EXT_ATR",
                 "TRENDF_MAX_SPREAD_PCT", "TRENDF_MAX_HOLD_DAYS", "TRENDF_COOLDOWN_SEC", "TRENDF_EXIT_H4_REVERSE",
-                "TRENDF_SCALP_UNIVERSE", "TRENDF_IGNORE_RESERVE", "TRENDF_REQUIRE_H1", "TRENDF_EXIT_H1", "TRENDF_LOCK_ARM_PCT", "TRENDF_LOCK_GIVEBACK_PCT")
+                "TRENDF_SCALP_UNIVERSE", "TRENDF_IGNORE_RESERVE", "TRENDF_REQUIRE_H1", "TRENDF_EXIT_H1", "TRENDF_LOCK_ARM_PCT", "TRENDF_LOCK_GIVEBACK_PCT", "TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT", "TRENDF_TRAIL_TOL_PCT", "TRENDF_FIXED_NOTIONAL_USD")
 
 
 def _trendf_est(e, fee):
