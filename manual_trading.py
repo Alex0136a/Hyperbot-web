@@ -2397,6 +2397,7 @@ class ManualTrading:
             _pa = float(_c.get("SCALP_PEAK_LOCK_ARM_PCT", 0) or 0) or _pa
             _pf = float(_c.get("SCALP_PEAK_LOCK_FRACTION", 0) or 0) or _pf
         if (int(_c.get("PEAK_LOCK_ON", 1)) and _pa > 0 and _pf > 0 and item.get("strategy_source") not in ("free", "hl_import")
+                and not (item.get("trend_mode") and int(_c.get("ZONEORD_TREND_NO_PEAKLOCK", 1)))      # v4.618 : mode tendance = verrou propre (50 % dès 1,5 %), pas le verrou du pic à 80 %
                 and item["peak_pct"] >= _pa):
             _pl = _pf * item["peak_pct"]
             _psl = item["entry_price"] * (1 + sign * _pl / 100)

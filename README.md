@@ -2389,3 +2389,9 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
 - **À mesurer :** résultat par trade et baisse maximale sur les 30 premiers trades à cette taille ; comparer le pourcentage de gain (indépendant de la taille) aux 44 trades précédents.
 - `BOT_VERSION` et `UI_VERSION` = 4.617.
 
+## v4.618 — Ordres sur zone, mode tendance : plus de « verrou du pic » à 80 % (Paper et Live)
+- **Un seul changement (go de l'utilisateur) :** pour les ordres en **mode tendance** (v4.613, colonne CSV `mode_tendance` = oui), le **verrou du pic** (v4.554 : garantit 80 % du pic dès +1 %) est désactivé (`ZONEORD_TREND_NO_PEAKLOCK` = 1 ; 0 = ancien comportement). Ces trades gardent le verrou propre au mode : 50 % du pic dès +1,5 %, stop 2 %, durée max 24 h. Tous les autres ordres (hors mode tendance, Scalp, etc.) sont inchangés.
+- **Pourquoi (exploratoire) :** le verrou à 80 % plafonnait le gain moyen (≈ +1,1 %) face à une perte moyenne de ≈ −2,1 % (rapport gain/perte 0,51, seuil de rentabilité 66 % de gagnants). Rejeu M5 sur 2 152 shorts alignés H1+H4+Daily (3 semaines) : verrou 50 % dès 1,5 % → gain moyen +1,71 %, rapport 0,80, net +0,505 % par trade contre +0,263 % (positif dans les deux moitiés : +0,668 / +0,343). Rejeu des 4 trades en mode tendance du 08/12 : +3,45 $ contre +0,93 $ (AAVE long #2811, pic 5,81 %, +3,55 $ au lieu de +0,85 $ ; ETH #2809 un peu moins : +0,73 $ au lieu de +0,91 $). **Réserves :** période surtout baissière ; les longs alignés perdent dans le test générique ; un seul trade porte l'écart des 4 trades réels ; ne s'applique pas au régime « sans tendance alignée » où le verrou serré était meilleur.
+- **À mesurer :** ≥ 40 trades en mode tendance : rapport gain/perte, pic atteint par les trades sortis par le verrou, comparaison au rejeu à 80 %. Annulation : `ZONEORD_TREND_NO_PEAKLOCK = 0`.
+- `BOT_VERSION` et `UI_VERSION` = 4.618.
+
