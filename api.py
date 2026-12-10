@@ -1158,6 +1158,13 @@ ADVANCED_SETTINGS = {
     "ZONEORD_REC_TREND_H1":            {"label": "Ordres sur zone (fenêtre récente) : le sens autorisé suit la tendance H1 (1) au lieu de la tendance Daily (0) — le Daily reste affiché", "default": 1},
     "ZONEORD_REC_GRACE_H":             {"label": "Ordres sur zone (fenêtre récente) : grâce avant annulation « le niveau n'est plus dans la fenêtre » (heures depuis la création ; 0 = annuler tout de suite)", "default": 2.0},
     "ZONEORD_RECENT_ON":               {"label": "Ordres sur zone - lecture de la FENÊTRE RÉCENTE (1 : sommet / base des dernières heures en bougies 15 min) ou zones H4 / Daily (0)", "default": 1},
+    "ZONEORD_TREND_ON":                {"label": "Ordres sur zone - MODE TENDANCE (H1, H4 et Daily alignées dans le sens du trade) : 1 = actif, 0 = désactivé (retour au stop et à l'objectif normaux)", "default": 1},
+    "ZONEORD_TREND_SL_PCT":            {"label": "Mode tendance - stop minimal en % du prix (le stop du plan est conservé s'il est plus large)", "default": 2.0},
+    "ZONEORD_TREND_TP_PCT":            {"label": "Mode tendance - objectif en % du prix (le trade continue ensuite avec le suiveur)", "default": 6.0},
+    "ZONEORD_TREND_LOCK_ARM":          {"label": "Mode tendance - le verrou s'active dès que le gain maximal atteint N % du prix (v4.620 : 2,0 ; avant : 1,5)", "default": 2.0},
+    "ZONEORD_TREND_LOCK_FRAC":         {"label": "Mode tendance - part du gain maximal garantie par le verrou (0,5 = 50 %)", "default": 0.5},
+    "ZONEORD_TREND_HOLD_H":            {"label": "Mode tendance - durée maximale en heures (un trade en gain passe sur le suiveur au lieu d'être coupé)", "default": 24},
+    "ZONEORD_TREND_NO_PEAKLOCK":       {"label": "Mode tendance - 1 = pas de verrou du pic à 80 % (le verrou du mode tendance seul protège), 0 = verrou du pic actif", "default": 1},
     "ZONEORD_REC_HOURS":               {"label": "Ordres sur zone (fenêtre récente) - durée de la fenêtre en heures", "default": 10},
     "ZONEORD_REC_MIN_VISITS":          {"label": "Ordres sur zone (fenêtre récente) - visites minimales du sommet / de la base (2 : un pic isolé ne compte pas)", "default": 2},
     "ZONEORD_REC_MERGE_ATR":           {"label": "Ordres sur zone (fenêtre récente) - deux sommets (ou bases) à moins de N x ATR 15 min forment un même niveau", "default": 0.6},
@@ -1545,7 +1552,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1682,6 +1689,18 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 0,05 et 3 % du capital"
     if key == "TRENDF_FIXED_NOTIONAL_USD" and not (value == 0 or 10 <= value <= 600):
         return False, "0 (desactive) ou entre 10 et 600 $"
+    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK") and value not in (0, 1):
+        return False, "1 (oui) ou 0 (non)"
+    if key == "ZONEORD_TREND_SL_PCT" and not 0.3 <= value <= 10:
+        return False, "entre 0,3 et 10 %"
+    if key == "ZONEORD_TREND_TP_PCT" and not 1 <= value <= 30:
+        return False, "entre 1 et 30 %"
+    if key == "ZONEORD_TREND_LOCK_ARM" and not 0.2 <= value <= 20:
+        return False, "entre 0,2 et 20 %"
+    if key == "ZONEORD_TREND_LOCK_FRAC" and not 0.1 <= value <= 0.95:
+        return False, "entre 0,1 et 0,95"
+    if key == "ZONEORD_TREND_HOLD_H" and not 1 <= value <= 72:
+        return False, "entre 1 et 72 heures"
     if key == "TRENDF_MAX_NOTIONAL_USD" and not 5 <= value <= 300:
         return False, "entre 5 $ et 300 $"
     if key == "TRENDF_LIVE_ON" and value not in (0, 1):

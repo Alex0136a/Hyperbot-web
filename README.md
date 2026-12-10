@@ -2403,3 +2403,10 @@ Aucun comportement de trading ne change. Deux enregistrements sont ajoutés pour
 - **Sortie « pic ≥ 0,42 % puis retour à −0,42 % »** : pour les ordres sur zone, le bot note la première fois où le trade a touché +0,42 % puis est revenu à −0,42 % : `rv042_retour_pct`, `rv042_pic_pct`, `rv042_min` (minutes depuis l'ouverture). Le trade n'est PAS coupé ; son résultat final se lit dans la colonne `net`. Rejeu 09/12 (190 trades) : seuil fragile (±0,30 % : −2,81 $, ±0,42 % : +1,54 $, ±0,60 % : ≈ 0) ; à confirmer sur ≥ 40 cas avant toute règle.
 
 Fichiers : `manual_trading.py` (bloc d'observation dans `_manage`), `index_src.html` / `index.html` (colonnes CSV, UI 4.619), `bot_engine.py` (BOT_VERSION 4.619).
+
+## v4.620 — Mode tendance : réglages visibles dans « Réglages avancés » + verrou à partir de +2,0 %
+
+- **Verrou du mode tendance : activation à +2,0 % au lieu de +1,5 %** (`ZONEORD_TREND_LOCK_ARM`, garantie de 50 % du gain maximal inchangée). Rejeu 18/11–08/12 (2 974 entrées alignées H1/H4/D1, stop 2 %, objectif 6 %, 24 h) : +0,42 % par trade contre +0,34 % (1,5 %), positif dans les deux moitiés ; gain moyen 2,11 contre 1,57, perte moyenne inchangée ; taux de gagnants 60 % contre 67 %. Exploratoire (fenêtre baissière, 81 % de shorts) : à juger sur ≥ 40 trades en mode tendance, longs et shorts séparés. Référence avant le changement : 10 trades, −1,60 $, 60 % de gagnants.
+- **Correction** : les réglages `ZONEORD_TREND_*` n'étaient pas dans la liste des réglages avancés (donc non modifiables depuis l'interface). Ils y sont maintenant, avec bornes : `ZONEORD_TREND_ON`, `_SL_PCT`, `_TP_PCT`, `_LOCK_ARM`, `_LOCK_FRAC`, `_HOLD_H`, `_NO_PEAKLOCK`.
+
+Fichiers : `api.py` (réglages + validation), `zone_orders.py` (défaut 2,0), `bot_engine.py` (BOT_VERSION 4.620), `index_src.html` / `index.html` (UI 4.620).
