@@ -2371,6 +2371,11 @@ class ManualTrading:
             item["peak_pct"] = move
         if move < item.get("trough_pct", 0):                      # v4.457 : creux (plus bas) suivi pour TOUS les trades
             item["trough_pct"] = move
+        # v4.619 — OBSERVATION SEULE (aucun effet sur la position) : un ordre sur zone qui a touche +0,42 % puis revient a -0,42 % est marque (valeur du retour) ; le resultat final se lit dans l historique.
+        if item.get("zone_order") and item.get("rv042") is None and item["peak_pct"] >= 0.42 and move <= -0.42:
+            item["rv042"] = round(move, 3)
+            item["rv042_peak"] = round(item["peak_pct"], 3)
+            item["rv042_min"] = round((time.time() - float(item.get("opened_at") or time.time())) / 60, 1)
         if item.get("strategy_source") == "swing_support":      # v4.439 : stops FANTOMES (observation seule, aucun effet sur la position)
             for _s in (2, 3):
                 if move <= -_s and f"shadow{_s}_ts" not in item:

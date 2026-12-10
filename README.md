@@ -2395,3 +2395,11 @@ Constat (continuation depuis #587, 29-30/10) : 7 groupes confirmés (meneur + su
 - **À mesurer :** ≥ 40 trades en mode tendance : rapport gain/perte, pic atteint par les trades sortis par le verrou, comparaison au rejeu à 80 %. Annulation : `ZONEORD_TREND_NO_PEAKLOCK = 0`.
 - `BOT_VERSION` et `UI_VERSION` = 4.618.
 
+
+## v4.619 — Observation seule : bords de la zone et retour « +0,42 % puis −0,42 % » (aucune règle modifiée)
+
+Aucun comportement de trading ne change. Deux enregistrements sont ajoutés pour juger plus tard, sur de vrais trades, deux idées discutées le 09/12 :
+- **Stop au-delà du niveau (idée « 1,1 × la distance »)** : l'export CSV de l'historique gagne, **en fin de ligne** (aucune colonne existante ne bouge), `zone_bas`, `zone_haut`, `zone_dist_bord_pct` (distance de l'entrée au bord protecteur : bas pour un long, haut pour un short) et `zone_stop_a11_pct` (1,1 × cette distance). Il suffira de rejouer ces trades avec ce stop.
+- **Sortie « pic ≥ 0,42 % puis retour à −0,42 % »** : pour les ordres sur zone, le bot note la première fois où le trade a touché +0,42 % puis est revenu à −0,42 % : `rv042_retour_pct`, `rv042_pic_pct`, `rv042_min` (minutes depuis l'ouverture). Le trade n'est PAS coupé ; son résultat final se lit dans la colonne `net`. Rejeu 09/12 (190 trades) : seuil fragile (±0,30 % : −2,81 $, ±0,42 % : +1,54 $, ±0,60 % : ≈ 0) ; à confirmer sur ≥ 40 cas avant toute règle.
+
+Fichiers : `manual_trading.py` (bloc d'observation dans `_manage`), `index_src.html` / `index.html` (colonnes CSV, UI 4.619), `bot_engine.py` (BOT_VERSION 4.619).
