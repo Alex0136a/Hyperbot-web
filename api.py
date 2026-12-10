@@ -4922,7 +4922,10 @@ def trend_status(email: str = Depends(require_user)):
                              "gain_pct": round(sgn * (px - pos["entry"]) / pos["entry"] * 100, 3), "peak_pct": round(tf.get("peak_pct", 0.0), 3),
                              "moved": bool(tf.get("moved")), "d1": tf.get("d1"), "h4": tf.get("h4"), "ctx": tf.get("ctx"),
                              "flow_entry": tf.get("flow_entry"), "ext_atr": tf.get("ext_atr"),
-                             "age_h": round((time.time() - tf.get("opened_ts", time.time())) / 3600, 1)})
+                             "age_h": round((time.time() - tf.get("opened_ts", time.time())) / 3600, 1),
+                             "managed_ago_s": (round(time.time() - tf["last_manage_ts"]) if tf.get("last_manage_ts") else None),      # v4.621
+                             "lock_stage": tf.get("lock_stage"), "best": tf.get("best"), "err": tf.get("err") or pos.get("manage_err"),
+                             "catchup": bool(tf.get("catchup_done")), "catchup_note": tf.get("catchup_note")})
     syms = bot._trendf_symbols()
     for sk, st in list(bot.states.items()):
         tk = be.ticker_from_slot_key(sk)

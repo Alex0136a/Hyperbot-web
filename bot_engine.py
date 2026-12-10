@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.620"
+BOT_VERSION = "4.621"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -7405,7 +7405,7 @@ class BotEngine:
                 if price <= 0:
                     continue
                 state.current_price = price
-                self._manage_position(slot_key, price, state)
+                self._manage_safe(slot_key, price, state)      # v4.621 : une erreur sur une position n arrete plus la boucle
 
             # v4.121/v4.145 — SUR DEMANDE EXPLICITE : gere aussi, EN
             # PARALLELE, les positions Accumulation (emplacement separe de
@@ -7427,7 +7427,7 @@ class BotEngine:
                 if price <= 0:
                     continue
                 accum_state.current_price = price
-                self._manage_position(slot_key, price, accum_state)
+                self._manage_safe(slot_key, price, accum_state)
             self._manual_tick()  # v4.273 — positions et ordres programmes manuels
         except Exception as e:
             print(f"[WS] Erreur traitement flux allMids : {e}")
@@ -7495,7 +7495,7 @@ class BotEngine:
                 if price <= 0:
                     continue
                 state.current_price = price
-                self._manage_position(slot_key, price, state)
+                self._manage_safe(slot_key, price, state)
             self._manual_tick()  # v4.273
         except Exception as e:
             print(f"[WS-FOREX] Erreur traitement flux allMids (dex xyz) : {e}")
@@ -8341,6 +8341,32 @@ class BotEngine:
                 time.sleep(cfg.get("CYCLE_INTERVAL", 10))
 
         self.emit("stopped", {})
+
+    def _manage_safe(self, symbol, price, state):
+        """v4.621 — la gestion d UNE position ne doit jamais empecher celle des autres : avant, une erreur levee par une position
+        interrompait toute la boucle des prix (les positions suivantes n etaient plus gerees, l erreur n apparaissait que dans la console).
+        L erreur est maintenant isolee, journalisee dans l application (une fois par minute et par actif) et gardee sur la position."""
+        try:
+            self._manage_position(symbol, price, state)
+        except Exception as e:
+            msg = f"{type(e).__name__}: {e}"
+            try:
+                if state.position is not None:
+                    state.position["manage_err"] = msg[:160]
+            except Exception:
+                pass
+            errs = getattr(self, "_manage_err_log", None)
+            if errs is None:
+                errs = self._manage_err_log = {}
+            now = time.time()
+            if now - errs.get(symbol, 0) > 60:
+                errs[symbol] = now
+                tk = ticker_from_slot_key(symbol)
+                print(f"[GESTION] erreur sur {tk} ({symbol}) : {msg}")
+                try:
+                    self.emit("log", {"msg": f"[{tk}] ⚠️ Erreur de gestion de la position (les autres positions continuent) : {msg[:140]}", "level": "warn"})
+                except Exception:
+                    pass
 
     def _manage_position(self, symbol, price, state):
         """Wrapper thread-safe : _manage_position_impl peut etre appelee soit
@@ -12411,6 +12437,82 @@ class BotEngine:
                 print(f"[TENDANCE] marquage pris ignore : {_e}")
         self._save_open_positions()
 
+    def _trendf_catch_up(self, symbol, state, pos, ticker, K, last):
+        """v4.621 — RATTRAPAGE (paper uniquement, jamais sur un trade reel) : si la gestion d une position Tendance a ete interrompue
+        (redemarrage, erreur), on rejoue les bougies 5 min cloturees depuis la derniere gestion : meilleur prix, pic, puis les memes
+        protections qu en temps normal (suiveur, point d equilibre, suiveur serre). Dans une bougie, le stop CONNU AVANT la bougie est
+        teste d abord (prudent) ; le stop n est mis a jour avec une bougie qu a partir de la suivante. Si le stop a ete touche, la position
+        est fermee au prix du stop, motif « (rattrapage, ... ) ». Retourne True si la position a ete fermee."""
+        tf = pos["trendf"]
+        side = pos["type"]
+        long_side = side == "long"
+        sgn = 1 if long_side else -1
+        entry = pos["entry"]
+        now = time.time()
+        if self.info is None:
+            return False
+        start = (tf["opened_ts"] if last is None else last - 600)
+        raw = self.info.post("/info", {"type": "candleSnapshot", "req": {
+            "coin": ticker, "interval": "5m", "startTime": int(start * 1000), "endTime": int(now * 1000)}})
+        if not isinstance(raw, list) or not raw:
+            return False
+        bars = [{"t": int(c["t"]), "h": float(c["h"]), "l": float(c["l"])} for c in raw if int(c.get("T", 0)) <= int(now * 1000)]
+        bars.sort(key=lambda c: c["t"])
+        if not bars:
+            return False
+        best = tf.get("best", entry)
+        peak = tf.get("peak_pct", 0.0)
+        sl = pos["sl"]
+        if last is None:
+            # position d avant la v4.621 : pas d heure de derniere gestion -> on la deduit : 1re bougie dont l extreme atteint le meilleur prix deja enregistre
+            tol = entry * 0.0005
+            i0 = None
+            for i, c in enumerate(bars):
+                if c["t"] / 1000 + 300 < tf["opened_ts"]:
+                    continue
+                if (long_side and c["h"] >= best - tol) or ((not long_side) and c["l"] <= best + tol):
+                    i0 = i
+                    break
+            bars = bars[(i0 + 1):] if i0 is not None else bars
+        else:
+            bars = [c for c in bars if c["t"] / 1000 + 300 > last]
+        n = 0
+        hit = None
+        stage = None
+        old_sl = sl
+        for c in bars:
+            n += 1
+            if (long_side and c["l"] <= sl) or ((not long_side) and c["h"] >= sl):
+                hit = c
+                break
+            ext = c["h"] if long_side else c["l"]
+            best = max(best, ext) if long_side else min(best, ext)
+            peak = max(peak, sgn * (best - entry) / entry * 100)
+            ns = trf.trail_stop(side, best, tf["dist"], sl)
+            ns, st = trf.lock_stops(side, entry, best, peak, ns, K["be_arm"], K["trail_arm"], K["trail_tol"])
+            if (long_side and ns > sl) or ((not long_side) and ns < sl):
+                sl = ns
+                if st:
+                    stage = st
+        tf["best"], tf["peak_pct"] = best, peak
+        if (long_side and sl > pos["sl"]) or ((not long_side) and sl < pos["sl"]):
+            pos["sl"] = sl
+            tf["moved"] = True
+            if stage:
+                tf["lock_stage"] = stage
+        tf["catchup_done"] = now
+        tk = ticker
+        if hit is not None:
+            tf["catchup"] = True
+            tf["catchup_note"] = "stop touché le " + time.strftime("%d/%m %H:%M", time.gmtime(hit["t"] / 1000 - 4 * 3600)) + " (heure Marigot)"
+            self.emit("log", {"msg": f"[{tk}] 🔧 Rattrapage Tendance : le stop {pos['sl']:.6g} a été touché pendant l'interruption de la gestion ({tf['catchup_note']}) — position fermée au prix du stop", "level": "warn"})
+            self._manage_trendf(symbol, pos["sl"], state, pos, ticker)
+            return state.position is None
+        tf["catchup"] = False
+        self._save_open_positions()
+        self.emit("log", {"msg": f"[{tk}] 🔧 Rattrapage Tendance : {n} bougies 5 min rejouées, pic {peak:.2f} %, stop {old_sl:.6g} → {pos['sl']:.6g}", "level": "warn"})
+        return False
+
     def _manage_trendf(self, symbol, price, state, pos, ticker):
         K = self._trendf_cfg()
         tf = pos.get("trendf")
@@ -12420,26 +12522,42 @@ class BotEngine:
         long_side = side == "long"
         sgn = 1 if long_side else -1
         entry = pos["entry"]
+        _now = time.time()                                                    # v4.621 : heure de la derniere gestion (affichee sur la carte) et rattrapage apres une interruption
+        _last = tf.get("last_manage_ts")
+        tf["last_manage_ts"] = _now
+        if pos.get("effective_mode") != "live" and (_last is None or _now - _last > 180) and _now - tf.get("catchup_try", 0) > 300:
+            tf["catchup_try"] = _now
+            try:
+                if self._trendf_catch_up(symbol, state, pos, ticker, K, _last):
+                    return                                                    # position fermee par le rattrapage
+            except Exception as _e_cu:
+                tf["err"] = f"rattrapage : {type(_e_cu).__name__}: {_e_cu}"[:160]
+                print(f"[TENDANCE] rattrapage {ticker} impossible : {type(_e_cu).__name__}: {_e_cu}")
         gain_pct = sgn * (price - entry) / entry * 100
         tf["peak_pct"] = max(tf.get("peak_pct", 0.0), gain_pct)
         tf["best"] = max(tf.get("best", entry), price) if long_side else min(tf.get("best", entry), price)
-        new_sl = trf.trail_stop(side, tf["best"], tf["dist"], pos["sl"])
-        new_sl, _stage = trf.lock_stops(side, entry, tf["best"], tf.get("peak_pct", 0.0), new_sl, K["be_arm"], K["trail_arm"], K["trail_tol"])      # v4.616
-        if _stage and ((long_side and new_sl > pos["sl"]) or ((not long_side) and new_sl < pos["sl"])):
-            tf["lock_stage"] = _stage
-        if (long_side and new_sl > pos["sl"]) or ((not long_side) and new_sl < pos["sl"]):
-            pos["sl"] = new_sl
-            tf["moved"] = True
-            if pos.get("effective_mode") == "live" and self.exchange is not None:      # v4.498 : le stop natif suit le stop suiveur (par pas minimal)
-                _pushed = tf.get("sl_pushed")
-                if _pushed is None or abs(new_sl - _pushed) / entry * 100 >= float(self.cfg.get("MTF_SL_PUSH_MIN_STEP_PCT", 0.05)):
-                    try:
-                        update_sl_on_hyperliquid(self.exchange, self.info, self.cfg.get("WALLET_ADDRESS"), ticker,
-                                                 {"type": pos["type"], "entry": entry, "size": pos["size"] * pos.get("leverage", 1)}, new_sl, self.cfg)
-                        tf["sl_pushed"] = new_sl
-                    except Exception as e:
-                        print(f"[TENDANCE] mise a jour du stop natif {ticker} impossible : {e}")
-            self._save_open_positions()
+        try:                                                                  # v4.621 : une erreur de calcul du stop ne bloque plus la gestion en silence
+            new_sl = trf.trail_stop(side, tf["best"], tf["dist"], pos["sl"])
+            new_sl, _stage = trf.lock_stops(side, entry, tf["best"], tf.get("peak_pct", 0.0), new_sl, K["be_arm"], K["trail_arm"], K["trail_tol"])      # v4.616
+            if _stage and ((long_side and new_sl > pos["sl"]) or ((not long_side) and new_sl < pos["sl"])):
+                tf["lock_stage"] = _stage
+            if (long_side and new_sl > pos["sl"]) or ((not long_side) and new_sl < pos["sl"]):
+                pos["sl"] = new_sl
+                tf["moved"] = True
+                if pos.get("effective_mode") == "live" and self.exchange is not None:      # v4.498 : le stop natif suit le stop suiveur (par pas minimal)
+                    _pushed = tf.get("sl_pushed")
+                    if _pushed is None or abs(new_sl - _pushed) / entry * 100 >= float(self.cfg.get("MTF_SL_PUSH_MIN_STEP_PCT", 0.05)):
+                        try:
+                            update_sl_on_hyperliquid(self.exchange, self.info, self.cfg.get("WALLET_ADDRESS"), ticker,
+                                                     {"type": pos["type"], "entry": entry, "size": pos["size"] * pos.get("leverage", 1)}, new_sl, self.cfg)
+                            tf["sl_pushed"] = new_sl
+                        except Exception as e:
+                            print(f"[TENDANCE] mise a jour du stop natif {ticker} impossible : {e}")
+                self._save_open_positions()
+            tf.pop("err", None)
+        except Exception as _e_sl:
+            tf["err"] = f"stop : {type(_e_sl).__name__}: {_e_sl}"[:160]
+            print(f"[TENDANCE] calcul du stop {ticker} en erreur : {type(_e_sl).__name__}: {_e_sl}")
         pnl_usd_now = pos["size"] * pos.get("leverage", 1) * sgn * (price - entry) / entry
         if pnl_usd_now > 0 and (state.peak_pnl_usd is None or pnl_usd_now > state.peak_pnl_usd):
             state.peak_pnl_usd = pnl_usd_now
@@ -12473,6 +12591,8 @@ class BotEngine:
                 print(f"[TENDANCE] verification de tendance {ticker} ignoree : {type(e).__name__}: {e}")
         if reason is None:
             return
+        if tf.get("catchup"):
+            reason = f"{reason} (rattrapage, {tf.get('catchup_note', '')})"      # v4.621 : stop touche pendant une interruption de la gestion, retrouve sur les bougies
         try:
             q = self.market_quality(ticker, state)
             spread_pct = (q.get("spread_pct") if q else None) or 0.02

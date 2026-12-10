@@ -2410,3 +2410,16 @@ Fichiers : `manual_trading.py` (bloc d'observation dans `_manage`), `index_src.h
 - **Correction** : les réglages `ZONEORD_TREND_*` n'étaient pas dans la liste des réglages avancés (donc non modifiables depuis l'interface). Ils y sont maintenant, avec bornes : `ZONEORD_TREND_ON`, `_SL_PCT`, `_TP_PCT`, `_LOCK_ARM`, `_LOCK_FRAC`, `_HOLD_H`, `_NO_PEAKLOCK`.
 
 Fichiers : `api.py` (réglages + validation), `zone_orders.py` (défaut 2,0), `bot_engine.py` (BOT_VERSION 4.620), `index_src.html` / `index.html` (UI 4.620).
+
+## v4.621 — Tendance : gestion des positions fiabilisée + rattrapage sur bougies (aucune règle de trading modifiée)
+
+Constat (10/12) : trois positions Tendance paper (BTC, TAO, SUI) ouvertes le 07/12 à 09:01 sont restées figées depuis le 07/12 à 10:30 (pic et stop n'avaient plus été mis à jour : TAO à +6 % avec un stop encore à +4,2 % au-dessus de l'entrée), après des redémarrages. Les bougies 5 min montrent que les trois pics enregistrés datent de la même bougie.
+
+- **Protection par position** (`_manage_safe`) : dans la boucle des prix, une erreur levée par la gestion d'une position n'interrompt plus celle des autres ; elle est journalisée dans l'application (une fois par minute et par actif) et gardée sur la position (`manage_err`).
+- **Calcul du stop Tendance protégé** par un `try/except` : l'erreur est gardée (`trendf.err`) au lieu de bloquer en silence.
+- **Rattrapage (paper seulement, jamais sur un trade réel)** : si la gestion d'une position Tendance est en retard de plus de 3 minutes (ou si la position date d'avant la v4.621), le bot rejoue les bougies 5 min clôturées depuis la dernière gestion : meilleur prix, pic, suiveur, point d'équilibre, suiveur serré. Dans une bougie, le stop connu AVANT la bougie est testé d'abord ; le stop n'est mis à jour qu'à partir de la bougie suivante. Si le stop a été touché pendant l'interruption, la position est fermée au prix du stop, motif « … (rattrapage, stop touché le jj/mm hh:mm) ». Une tentative au plus toutes les 5 minutes par position. Les trades fermés ainsi sont à compter à part dans l'analyse.
+- **Carte Tendance** : ligne « ⚙ géré il y a X », palier de protection (point d'équilibre ou suiveur serré), « rattrapé sur les bougies » et erreur éventuelle, en rouge si la gestion a plus de 3 minutes de retard. Champs ajoutés à `/api/trend/status` : `managed_ago_s`, `lock_stage`, `best`, `err`, `catchup`, `catchup_note`.
+
+Tests : rattrapage sur 4 scénarios simulés (descente sans retour, rebond touchant le stop d'équilibre, rebond sans toucher, stop initial touché) ; gestion d'un tick (pas de rattrapage si la gestion est à jour ; erreur de calcul capturée).
+
+Fichiers : `bot_engine.py` (BOT_VERSION 4.621), `api.py`, `index_src.html` / `index.html` (UI 4.621).

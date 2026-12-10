@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.620";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.621";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -5028,6 +5028,7 @@ Confirmer ?`
                         <span><span style={{background:"#052e1a",color:"#34d399",border:"1px solid #34d399",padding:"1px 6px",borderRadius:4,fontSize:9,fontWeight:700,marginRight:6}}>📈 TENDANCE</span><b style={{color:o.side==="long"?"#34d399":"#f87171"}}>{String(o.side).toUpperCase()}</b> {o.asset} <span style={{color:"#64748b"}}>Daily {o.d1||"?"} · H4 {o.h4||"?"}{o.ext_atr!=null?` · retard ${o.ext_atr} ATR`:""}</span></span>
                         <span>entrée {Number(o.entry).toPrecision(6)} · prix {Number(o.price).toPrecision(6)} · stop {o.moved?"suiveur":"initial"} {Number(o.sl).toPrecision(6)}</span>
                         <span style={{color:o.gain_pct>=0?"#86efac":"#fca5a5",fontWeight:700}}>{sg(o.gain_pct,3)} % (pic {sg(o.peak_pct,2)} %) · {o.age_h>=48?(o.age_h/24).toFixed(1)+" j":o.age_h+" h"}</span>
+                         <span style={{width:"100%",fontSize:10,color:(o.managed_ago_s==null||o.managed_ago_s>180||o.err)?"#f87171":"#64748b"}}>⚙ géré {o.managed_ago_s==null?"(heure inconnue : avant la v4.621)":"il y a "+(o.managed_ago_s<120?o.managed_ago_s+" s":Math.round(o.managed_ago_s/60)+" min")}{o.lock_stage?" · protection : "+(o.lock_stage==="be"?"point d'équilibre":"suiveur serré"):""}{o.catchup?" · 🔧 rattrapé sur les bougies":""}{o.err?" · ⚠ "+o.err:""}</span>
                       </div>))}
                     {P.closed.length>0 && <details style={{marginTop:6}}>
                       <summary style={{cursor:"pointer",color:"#94a3b8"}}>Trades fermés ({P.closed.length})</summary>
