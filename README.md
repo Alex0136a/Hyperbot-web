@@ -2423,3 +2423,9 @@ Constat (10/12) : trois positions Tendance paper (BTC, TAO, SUI) ouvertes le 07/
 Tests : rattrapage sur 4 scénarios simulés (descente sans retour, rebond touchant le stop d'équilibre, rebond sans toucher, stop initial touché) ; gestion d'un tick (pas de rattrapage si la gestion est à jour ; erreur de calcul capturée).
 
 Fichiers : `bot_engine.py` (BOT_VERSION 4.621), `api.py`, `index_src.html` / `index.html` (UI 4.621).
+
+## v4.622 — correctif de déploiement : `trend_follow.py` manquant (aucune règle modifiée)
+
+Cause des positions Tendance figées : la v4.616 a ajouté `lock_stops` dans `trend_follow.py`, mais ce fichier n'avait pas été déposé sur GitHub (il était resté dans INCHANGES). Chaque gestion Tendance levait `AttributeError: module 'trend_follow' has no attribute 'lock_stops'`, ce qui, sans protection par position (corrigée en v4.621), bloquait aussi les positions suivantes. La v4.621 a rendu l'erreur visible sur la carte.
+- `trend_follow.py` est dans A_DEPOSER_MODIFIES (obligatoire).
+- Alerte au démarrage (journal + console) si un module est plus ancien que `bot_engine.py` (`_check_modules`).

@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.621"
+BOT_VERSION = "4.622"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -8342,6 +8342,16 @@ class BotEngine:
 
         self.emit("stopped", {})
 
+    def _check_modules(self):
+        """v4.622 — alerte au demarrage si un module deploye est plus ancien que bot_engine.py (cas v4.616 : trend_follow.py sans lock_stops)."""
+        manq = [n for n in ("trail_stop", "lock_stops", "trend_end") if not hasattr(trf, n)]
+        if manq:
+            print(f"[ALERTE] trend_follow.py est une ancienne version : fonctions absentes {manq} -> deposer trend_follow.py")
+            try:
+                self.emit("log", {"msg": f"⚠️ trend_follow.py obsolète (fonctions absentes : {', '.join(manq)}) — dépose le fichier de A_DEPOSER_MODIFIES", "level": "error"})
+            except Exception:
+                pass
+
     def _manage_safe(self, symbol, price, state):
         """v4.621 — la gestion d UNE position ne doit jamais empecher celle des autres : avant, une erreur levee par une position
         interrompait toute la boucle des prix (les positions suivantes n etaient plus gerees, l erreur n apparaissait que dans la console).
@@ -12190,6 +12200,9 @@ class BotEngine:
         if now - getattr(self, "_trendf_last_cycle", 0) < 30:
             return
         self._trendf_last_cycle = now
+        if not getattr(self, "_modules_checked", False):
+            self._modules_checked = True
+            self._check_modules()
         self._trendf_prefetch_open()          # meme si le mode vient d etre eteint : les positions ouvertes restent gerees
         if not cfg.get("TRENDF_ENABLED", 0):
             return
