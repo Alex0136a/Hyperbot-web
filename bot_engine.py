@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.622"
+BOT_VERSION = "4.623"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -12538,10 +12538,11 @@ class BotEngine:
         _now = time.time()                                                    # v4.621 : heure de la derniere gestion (affichee sur la carte) et rattrapage apres une interruption
         _last = tf.get("last_manage_ts")
         tf["last_manage_ts"] = _now
-        if pos.get("effective_mode") != "live" and (_last is None or _now - _last > 180) and _now - tf.get("catchup_try", 0) > 300:
+        _never = not tf.get("catchup_done")                                   # v4.623 : un rattrapage complet (depuis le meilleur prix enregistre) est fait une fois par position, meme si l heure de gestion est recente
+        if pos.get("effective_mode") != "live" and (_never or _last is None or _now - _last > 180) and _now - tf.get("catchup_try", 0) > 300:
             tf["catchup_try"] = _now
             try:
-                if self._trendf_catch_up(symbol, state, pos, ticker, K, _last):
+                if self._trendf_catch_up(symbol, state, pos, ticker, K, (None if _never else _last)):
                     return                                                    # position fermee par le rattrapage
             except Exception as _e_cu:
                 tf["err"] = f"rattrapage : {type(_e_cu).__name__}: {_e_cu}"[:160]

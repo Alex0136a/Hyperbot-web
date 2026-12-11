@@ -2429,3 +2429,7 @@ Fichiers : `bot_engine.py` (BOT_VERSION 4.621), `api.py`, `index_src.html` / `in
 Cause des positions Tendance figées : la v4.616 a ajouté `lock_stops` dans `trend_follow.py`, mais ce fichier n'avait pas été déposé sur GitHub (il était resté dans INCHANGES). Chaque gestion Tendance levait `AttributeError: module 'trend_follow' has no attribute 'lock_stops'`, ce qui, sans protection par position (corrigée en v4.621), bloquait aussi les positions suivantes. La v4.621 a rendu l'erreur visible sur la carte.
 - `trend_follow.py` est dans A_DEPOSER_MODIFIES (obligatoire).
 - Alerte au démarrage (journal + console) si un module est plus ancien que `bot_engine.py` (`_check_modules`).
+
+## v4.623 — rattrapage Tendance : exécuté une fois par position (aucune règle modifiée)
+
+La v4.621 enregistrait l'heure de gestion avant le rattrapage ; l'erreur de `trend_follow.py` (v4.622) l'avait fait échouer et il n'était plus relancé (BTC restait ouverte avec un stop touché le 09/12). Désormais chaque position paper sans rattrapage réussi (`catchup_done`) est rejouée une fois depuis son meilleur prix enregistré, puis seulement en cas de retard > 3 min.
