@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.625"
+BOT_VERSION = "4.626"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -12179,6 +12179,25 @@ class BotEngine:
                     n += 1
         return n
 
+    @staticmethod
+    def _trendf_etat(d1, h4, h1, m5):
+        """v4.626 — synthese D1 / H4 / H1 / M5 du point de vue du trade (pour / neutre / contre ; H1 et M5 : pour / contre). MESURE SEULE.
+        confirme : Daily plus pour, H4 et H1 contre | probable : H4 pas pour, H1 et M5 contre | etendu : H1 et M5 contre (D1 et H4 pour)
+        rebond : M5 contre, H1 pour | sain : tout pour | mixte : le reste."""
+        if None in (d1, h4, h1, m5):
+            return "inconnu"
+        if d1 != "pour" and h4 == "contre" and h1 == "contre":
+            return "confirme"
+        if h4 != "pour" and h1 == "contre" and m5 == "contre":
+            return "probable"
+        if h1 == "contre" and m5 == "contre":
+            return "etendu"
+        if m5 == "contre" and h1 == "pour":
+            return "rebond"
+        if d1 == "pour" and h4 == "pour" and h1 == "pour" and m5 == "pour":
+            return "sain"
+        return "mixte"
+
     def _trendf_observe(self, ticker, pos):
         """v4.625 — MESURE SEULE (aucune decision n en depend) : pendant un trade Tendance, enregistre le contexte a chaque changement
         (H1, M5, H4 et flux de transactions du point de vue du trade) avec le gain et le pic du moment, pour tester plus tard si un
@@ -12209,17 +12228,25 @@ class BotEngine:
         want = trf.want_trend(side)
         h4 = None if t4 is None else ("pour" if t4 == want else ("contre" if t4 in ("haussiere", "baissiere") else "neutre"))
         try:
+            c1d = self._mtf_candles(ticker, "1d", 230)
+            t1 = mtf.trend(c1d)[0] if c1d and len(c1d) >= 60 else None
+        except Exception:
+            t1 = None
+        d1 = None if t1 is None else ("pour" if t1 == want else ("contre" if t1 in ("haussiere", "baissiere") else "neutre"))
+        try:
             fl = self._compute_trade_flow_pressure(ticker, price)
         except Exception:
             fl = None
         fv = None if fl is None else round(fl * sgn, 2)                      # > 0 : flux dans le sens du trade
         fb = None if fv is None else ("pour" if fv > 0.2 else ("contre" if fv < -0.2 else "neutre"))
-        st = (lab(c1h), lab(c5), h4, fb)
+        etat = self._trendf_etat(d1, h4, lab(c1h), lab(c5))
+        tf["etat"] = etat
+        st = (lab(c1h), lab(c5), h4, fb, d1, etat)
         gain = round(sgn * (price - entry) / entry * 100, 3)
         obs = tf.setdefault("obs", [])
         last = obs[-1] if obs else None
         if last is None or tuple(last.get("k", ())) != st or now - last["t"] >= 900:
-            obs.append({"t": int(now), "g": gain, "pk": round(tf.get("peak_pct", 0.0), 3), "h1": st[0], "m5": st[1], "h4": st[2], "fl": st[3], "fv": fv, "k": list(st)})
+            obs.append({"t": int(now), "g": gain, "pk": round(tf.get("peak_pct", 0.0), 3), "h1": st[0], "m5": st[1], "h4": st[2], "fl": st[3], "fv": fv, "d1": d1, "et": etat, "k": list(st)})
             if len(obs) > 80:
                 del obs[1:20]
 
@@ -12232,6 +12259,12 @@ class BotEngine:
                 if o.get(key) == "contre":
                     out[f"obs_{col}_gain"], out[f"obs_{col}_pic"] = o["g"], o["pk"]
                     break
+        for et in ("etendu", "probable", "confirme"):
+            for o_ in obs:
+                if o_.get("et") == et:
+                    out[f"obs_etat_{et}_gain"], out[f"obs_etat_{et}_pic"] = o_["g"], o_["pk"]
+                    break
+        out["obs_etat_sortie"] = tf.get("etat")
         out["obs_json"] = json.dumps([{k: v for k, v in o.items() if k != "k"} for o in obs], separators=(",", ":"))[:20000]
         return out
 

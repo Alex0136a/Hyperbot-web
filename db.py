@@ -201,7 +201,10 @@ def init_db():
         # v4.625 : observation du contexte (H1, M5, H4, flux) pendant les trades Tendance (mesure seule)
         _have = [r[1] for r in conn.execute("PRAGMA table_info(trendf_events)").fetchall()]
         for _c, _t in (("obs_json", "TEXT"), ("obs_n", "INTEGER"), ("obs_h1_gain", "REAL"), ("obs_h1_pic", "REAL"), ("obs_m5_gain", "REAL"),
-                       ("obs_m5_pic", "REAL"), ("obs_flux_gain", "REAL"), ("obs_flux_pic", "REAL"), ("obs_h4_gain", "REAL"), ("obs_h4_pic", "REAL")):
+                       ("obs_m5_pic", "REAL"), ("obs_flux_gain", "REAL"), ("obs_flux_pic", "REAL"), ("obs_h4_gain", "REAL"), ("obs_h4_pic", "REAL"),
+                       ("obs_etat_etendu_gain", "REAL"), ("obs_etat_etendu_pic", "REAL"), ("obs_etat_probable_gain", "REAL"),
+                       ("obs_etat_probable_pic", "REAL"), ("obs_etat_confirme_gain", "REAL"), ("obs_etat_confirme_pic", "REAL"),
+                       ("obs_etat_sortie", "TEXT")):      # v4.626 : synthese D1/H4/H1/M5
             if _c not in _have:
                 conn.execute(f"ALTER TABLE trendf_events ADD COLUMN {_c} {_t}")
         # Migration : ajoute la colonne rsi si la table trades existait deja

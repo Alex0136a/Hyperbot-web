@@ -4926,7 +4926,7 @@ def trend_status(email: str = Depends(require_user)):
                              "age_h": round((time.time() - tf.get("opened_ts", time.time())) / 3600, 1),
                              "managed_ago_s": (round(time.time() - tf["last_manage_ts"]) if tf.get("last_manage_ts") else None),      # v4.621
                              "lock_stage": tf.get("lock_stage"), "best": tf.get("best"), "err": tf.get("err") or pos.get("manage_err"),
-                             "parallel_with": tf.get("parallel_with"), "catchup": bool(tf.get("catchup_done")), "catchup_note": tf.get("catchup_note")})
+                             "parallel_with": tf.get("parallel_with"), "etat": tf.get("etat"), "catchup": bool(tf.get("catchup_done")), "catchup_note": tf.get("catchup_note")})
     syms = bot._trendf_symbols()
     for sk, st in list(bot.states.items()):
         tk = be.ticker_from_slot_key(sk)
@@ -4975,7 +4975,7 @@ def trend_export(days: int = Query(60, ge=1, le=120), email: str = Depends(requi
             "entry_ref", "sl", "risk_pct", "entry_mode", "decision", "trade_uid", "evaluated", "outcome", "hit_h", "mfe24", "mae24", "mfe72",
             "mae72", "fin24", "fin72", "exit_ts", "exit_price", "exit_reason", "pnl_pct", "hold_h", "peak_pct", "d1_trend_exit", "h4_trend_exit",
             "post_eval", "fin1h", "fin4h", "fin24h", "after_mfe", "after_mae", "pente_atr", "pente_pct", "pente_r2", "lig_sup_dist_pct", "lig_sup_pente_pct", "lig_res_dist_pct", "lig_res_pente_pct", "canal_pct",
-            "obs_n", "obs_h1_gain", "obs_h1_pic", "obs_m5_gain", "obs_m5_pic", "obs_flux_gain", "obs_flux_pic", "obs_h4_gain", "obs_h4_pic", "obs_json"]
+            "obs_n", "obs_h1_gain", "obs_h1_pic", "obs_m5_gain", "obs_m5_pic", "obs_flux_gain", "obs_flux_pic", "obs_h4_gain", "obs_h4_pic", "obs_etat_etendu_gain", "obs_etat_etendu_pic", "obs_etat_probable_gain", "obs_etat_probable_pic", "obs_etat_confirme_gain", "obs_etat_confirme_pic", "obs_etat_sortie", "obs_json"]
     w.writerow(["cloture du signal (UTC)"] + cols)
     for e in ev:
         row = [datetime.fromtimestamp(e["signal_t"] / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M")]

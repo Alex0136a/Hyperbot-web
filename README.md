@@ -2453,3 +2453,13 @@ Question : un rebond contre un trade Tendance se distingue-t-il d'un vrai retour
 - À rejouer à ≥ 40 trades, par sens et par vague.
 
 Fichiers : `bot_engine.py` (BOT_VERSION 4.625), `db.py`, `api.py`, `index_src.html` / `index.html` (UI 4.625).
+
+## v4.626 — Tendance : état de synthèse D1 / H4 / H1 / M5 (MESURE SEULE, aucune règle modifiée)
+
+Chaque échelle est lue du point de vue du trade (D1 et H4 : pour / neutre / contre ; H1 et M5 : clôture du bon côté de l'EMA20, pour / contre). État calculé à chaque observation (30 s), fixé avant les mesures :
+- `sain` : tout pour · `rebond` : M5 contre, H1 pour · `etendu` : H1 et M5 contre (Daily et H4 pour) · `probable` : H4 pas pour, H1 et M5 contre · `confirme` : Daily plus pour, H4 et H1 contre · `mixte` : le reste · `inconnu` : donnée manquante.
+- Affiché sur la carte Tendance (« état : … »). Aucune sortie n'en dépend.
+- Journal CSV : gain et pic au premier passage dans `etendu`, `probable`, `confirme` (`obs_etat_*_gain`, `obs_etat_*_pic`), état à la sortie (`obs_etat_sortie`), et état à chaque ligne de `obs_json` (`et`, `d1`).
+- À analyser à ≥ 40 trades, par sens et par vague : résultat final selon l'état atteint, et ce qu'aurait valu une sortie ou un stop resserré à ce moment.
+
+Fichiers : `bot_engine.py` (BOT_VERSION 4.626), `db.py`, `api.py`, `index_src.html` / `index.html` (UI 4.626).
