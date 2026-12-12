@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.623"
+BOT_VERSION = "4.624"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -1500,6 +1500,7 @@ PROFILE_SWING = {
     "TRENDF_ENABLED": 0,
     "TRENDF_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI", "PAXG", "xyz:EUR", "xyz:JPY"],
     "TRENDF_ALLOW_SHORT": 1,
+    "TRENDF_PARALLEL": 1,                 # v4.624 : 1 = Tendance peut ouvrir (paper) sur un actif deja tenu par un AUTRE mode, dans l emplacement libre (jamais pour xyz:, jamais live)
     "TRENDF_RISK_PCT": 1.0,               # perte au stop initial = N % du capital (dimensionne la taille)
     "TRENDF_MAX_NOTIONAL_USD": 60.0,
     "TRENDF_LIVE_ON": 0,                  # v4.498 : 1 = Tendance passe des ordres REELS (0 = paper)
@@ -12244,6 +12245,10 @@ class BotEngine:
             print(f"[TENDANCE] journal ignore : {type(e).__name__}: {e}")
             return None
 
+    def _trendf_live_possible(self):
+        """v4.624 : l ouverture en parallele est reservee au paper ; si Tendance est en live (TRENDF_LIVE_ON), on garde l emplacement unique."""
+        return self._effective_mode("trend_follow") == "live"
+
     def _trendf_eval_ticker(self, ticker, now, enabled_open):
         cfg = self.cfg
         K = self._trendf_cfg()
@@ -12256,11 +12261,24 @@ class BotEngine:
             snap["blocker"] = "actif reserve a Swing Support"
             return
         occ = None
+        occ_list = []
         for pool in (self.states, self.accum_states):
             st = pool.get(symbol)
             if st is not None and st.position:
-                occ = st.position.get("strategy") or "?"
-                break
+                occ_list.append(st.position.get("strategy") or "?")
+        open_state = state                                                      # v4.624 : emplacement ou Tendance ouvrira
+        if "trend_follow" in occ_list:
+            occ = "trend_follow"
+        elif occ_list:
+            occ = occ_list[0]
+            if int(cfg.get("TRENDF_PARALLEL", 1)) and not ticker.startswith("xyz:") and not self._trendf_live_possible():
+                st_main = self.states.get(symbol)
+                st_acc = self.accum_states.get(symbol)
+                free = [st for st in (st_main, st_acc) if st is not None and not st.position]
+                if free and not any(p == "live" for p in [self._position_mode(st.position) for st in (st_main, st_acc) if st is not None and st.position]):
+                    open_state = free[0]
+                    occ = None
+                    snap["parallel"] = occ_list[0]
         if occ is not None:
             snap["blocker"] = "position tendance deja ouverte sur cet actif" if occ == "trend_follow" else f"actif deja ouvert dans un autre mode ({occ})"
             return
@@ -12335,14 +12353,21 @@ class BotEngine:
             blocker = "module arrete (bouton Marche/Arret ou trading global)"
         elif self._trendf_open_count() >= K["max_trades"]:
             blocker = "nombre maximal de positions tendance atteint"
-        elif now - getattr(state, "trendf_last_exit_ts", 0) < K["cooldown"]:
+        elif now - max(getattr(st_, "trendf_last_exit_ts", 0) for st_ in (state, self.accum_states.get(symbol) or state)) < K["cooldown"]:
             blocker = "pause apres la derniere sortie sur cet actif"
         if blocker:
             snap["blocker"] = f"tendance {side.upper()} confirmee — {blocker}"
             self._trendf_log(ticker, side, c1h, v, ctx, price, flow, ext, f"refus : {blocker.split(' (')[0].split(' :')[0]}", 1, K, c4)
             return
         res = self._trendf_log(ticker, side, c1h, v, ctx, price, flow, ext, "candidat (non ouvert)", 2, K, c4)
-        self._trendf_open(symbol, ticker, state, side, ctx, v, tr4, c4, price, spread_pct, flow, ext, res, K)
+        self._trendf_open(symbol, ticker, open_state, side, ctx, v, tr4, c4, price, spread_pct, flow, ext, res, K)
+        if snap.get("parallel") and open_state.position and open_state.position.get("strategy") == "trend_follow":
+            try:
+                open_state.position["trendf"]["parallel_with"] = snap["parallel"]          # v4.624 : affiche sur la carte
+                self.emit("log", {"msg": f"[{ticker}] Tendance ouverte EN PARALLELE du mode {snap['parallel']} (emplacement séparé, paper)", "level": "warn"})
+                self._save_open_positions()
+            except Exception:
+                pass
 
     def _trendf_open(self, symbol, ticker, state, side, ctx, v, tr4, c4, price, spread_pct, flow, ext, res, K):
         sgn = 1 if side == "long" else -1

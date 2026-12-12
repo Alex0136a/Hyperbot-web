@@ -2433,3 +2433,14 @@ Cause des positions Tendance figées : la v4.616 a ajouté `lock_stops` dans `tr
 ## v4.623 — rattrapage Tendance : exécuté une fois par position (aucune règle modifiée)
 
 La v4.621 enregistrait l'heure de gestion avant le rattrapage ; l'erreur de `trend_follow.py` (v4.622) l'avait fait échouer et il n'était plus relancé (BTC restait ouverte avec un stop touché le 09/12). Désormais chaque position paper sans rattrapage réussi (`catchup_done`) est rejouée une fois depuis son meilleur prix enregistré, puis seulement en cas de retard > 3 min.
+
+## v4.624 — Tendance peut ouvrir en parallèle d'un autre mode (paper) — changement d'architecture, règles d'entrée inchangées
+
+Demande : PAXG était tenu par Swing FX, donc Tendance se refusait l'entrée (« actif déjà ouvert dans un autre mode »). En paper, on compare les modes sur un même actif.
+- Nouveau réglage `TRENDF_PARALLEL` (défaut 1, éditable dans « Réglages avancés »). Quand un autre mode tient l'emplacement principal de l'actif, Tendance ouvre dans l'emplacement séparé libre (`accum_states`, déjà géré partout : prix, sauvegarde/reprise, historique). Aucun autre mode n'est touché.
+- Garde-fous : jamais pour les actifs `xyz:` (leur flux n'est pas lu pour cet emplacement), jamais si Tendance est en live (`TRENDF_LIVE_ON`), jamais si l'autre position est live, jamais deux positions Tendance sur le même actif, pause de sortie lue sur les deux emplacements. Si les deux emplacements sont pris, refus comme avant.
+- La carte Tendance affiche « en parallèle de <mode> » (`parallel_with`), le journal une ligne d'information.
+- Les trades gardent leur mode (`strategy`) : la comparaison par mode sur un même actif se fait dans l'historique, à compter par vague, jugement à ≥ 40 trades.
+- Limite : un mode « Accumulation » sur le même actif ne pourrait pas ouvrir pendant que Tendance occupe l'emplacement séparé.
+
+Tests : logique d'occupation sur 7 cas simulés (Swing FX occupé → ouvre dans l'emplacement séparé ; réglage 0 ; autre position live ; xyz ; Tendance déjà ouverte ; deux emplacements pris ; rien). Le bot complet n'a pas été lancé.
