@@ -4974,7 +4974,8 @@ def trend_export(days: int = Query(60, ge=1, le=120), email: str = Depends(requi
     cols = ["asset", "side", "d1_trend", "h4_trend", "weekly_trend", "btc_trend", "funding_ann", "flow", "atr_pct", "ext_atr", "hour_utc", "price",
             "entry_ref", "sl", "risk_pct", "entry_mode", "decision", "trade_uid", "evaluated", "outcome", "hit_h", "mfe24", "mae24", "mfe72",
             "mae72", "fin24", "fin72", "exit_ts", "exit_price", "exit_reason", "pnl_pct", "hold_h", "peak_pct", "d1_trend_exit", "h4_trend_exit",
-            "post_eval", "fin1h", "fin4h", "fin24h", "after_mfe", "after_mae", "pente_atr", "pente_pct", "pente_r2", "lig_sup_dist_pct", "lig_sup_pente_pct", "lig_res_dist_pct", "lig_res_pente_pct", "canal_pct"]
+            "post_eval", "fin1h", "fin4h", "fin24h", "after_mfe", "after_mae", "pente_atr", "pente_pct", "pente_r2", "lig_sup_dist_pct", "lig_sup_pente_pct", "lig_res_dist_pct", "lig_res_pente_pct", "canal_pct",
+            "obs_n", "obs_h1_gain", "obs_h1_pic", "obs_m5_gain", "obs_m5_pic", "obs_flux_gain", "obs_flux_pic", "obs_h4_gain", "obs_h4_pic", "obs_json"]
     w.writerow(["cloture du signal (UTC)"] + cols)
     for e in ev:
         row = [datetime.fromtimestamp(e["signal_t"] / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M")]

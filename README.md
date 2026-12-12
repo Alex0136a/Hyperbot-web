@@ -2444,3 +2444,12 @@ Demande : PAXG était tenu par Swing FX, donc Tendance se refusait l'entrée («
 - Limite : un mode « Accumulation » sur le même actif ne pourrait pas ouvrir pendant que Tendance occupe l'emplacement séparé.
 
 Tests : logique d'occupation sur 7 cas simulés (Swing FX occupé → ouvre dans l'emplacement séparé ; réglage 0 ; autre position live ; xyz ; Tendance déjà ouverte ; deux emplacements pris ; rien). Le bot complet n'a pas été lancé.
+
+## v4.625 — Tendance : observation du contexte pendant les trades (MESURE SEULE, aucune règle modifiée)
+
+Question : un rebond contre un trade Tendance se distingue-t-il d'un vrai retournement ? Rejeu sur 200 jours de bougies H1 (BTC, ETH, TAO, SUI) : sortir ou verrouiller au retournement H1 après un pic ≥ 2 % coûte ≈ −0,05 %/trade, et les sorties « perte + retournement confirmé » (EMA20/50 H1, cassure 24 h) sont neutres (±0,03 %). Il manque le flux et le M5, sans historique : on les mesure.
+- Toutes les 30 s (hors flux WebSocket), pour chaque position Tendance ouverte, le contexte du point de vue du trade est noté à chaque changement (ou toutes les 15 min) : H1 et M5 (clôture du bon côté de l'EMA20 : pour / contre), H4 (pour / neutre / contre), flux de transactions (pour > +0,2, contre < −0,2), avec le gain et le pic du moment. Rien n'en dépend.
+- À la sortie, enregistré dans le journal Tendance : gain et pic au PREMIER passage « contre » de H1, M5, flux, H4 (`obs_h1_gain`, `obs_h1_pic`, …), le nombre d'observations et le détail horodaté (`obs_json`), exportés par « Journal CSV ». Nouvelles colonnes ajoutées à la base au démarrage.
+- À rejouer à ≥ 40 trades, par sens et par vague.
+
+Fichiers : `bot_engine.py` (BOT_VERSION 4.625), `db.py`, `api.py`, `index_src.html` / `index.html` (UI 4.625).

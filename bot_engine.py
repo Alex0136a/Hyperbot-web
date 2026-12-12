@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.624"
+BOT_VERSION = "4.625"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -12179,6 +12179,62 @@ class BotEngine:
                     n += 1
         return n
 
+    def _trendf_observe(self, ticker, pos):
+        """v4.625 — MESURE SEULE (aucune decision n en depend) : pendant un trade Tendance, enregistre le contexte a chaque changement
+        (H1, M5, H4 et flux de transactions du point de vue du trade) avec le gain et le pic du moment, pour tester plus tard si un
+        retournement H1 / M5 / flux annonce la fin d un rebond. Appele hors flux WebSocket (cycle de 30 s)."""
+        tf = pos.get("trendf")
+        if not tf:
+            return
+        side = pos["type"]
+        sgn = 1 if side == "long" else -1
+        entry = pos["entry"]
+        price = float((self.all_mids or {}).get(ticker) or 0)
+        if price <= 0:
+            return
+        now = time.time()
+        def lab(c, n=20):
+            if not c or len(c) < n + 2:
+                return None
+            cl = [x["c"] for x in c]
+            e = mtf.ema(cl, n)
+            return None if e is None else ("pour" if (cl[-1] - e) * sgn > 0 else "contre")
+        c1h = self._mtf_candles(ticker, "1h", 60)
+        c5 = self._mtf_candles(ticker, "5m", 60)
+        c4 = self._mtf_candles(ticker, "4h", 260)
+        try:
+            t4 = mtf.trend(c4)[0] if c4 and len(c4) >= 60 else None
+        except Exception:
+            t4 = None
+        want = trf.want_trend(side)
+        h4 = None if t4 is None else ("pour" if t4 == want else ("contre" if t4 in ("haussiere", "baissiere") else "neutre"))
+        try:
+            fl = self._compute_trade_flow_pressure(ticker, price)
+        except Exception:
+            fl = None
+        fv = None if fl is None else round(fl * sgn, 2)                      # > 0 : flux dans le sens du trade
+        fb = None if fv is None else ("pour" if fv > 0.2 else ("contre" if fv < -0.2 else "neutre"))
+        st = (lab(c1h), lab(c5), h4, fb)
+        gain = round(sgn * (price - entry) / entry * 100, 3)
+        obs = tf.setdefault("obs", [])
+        last = obs[-1] if obs else None
+        if last is None or tuple(last.get("k", ())) != st or now - last["t"] >= 900:
+            obs.append({"t": int(now), "g": gain, "pk": round(tf.get("peak_pct", 0.0), 3), "h1": st[0], "m5": st[1], "h4": st[2], "fl": st[3], "fv": fv, "k": list(st)})
+            if len(obs) > 80:
+                del obs[1:20]
+
+    def _trendf_obs_summary(self, tf):
+        """Gain et pic au PREMIER passage de chaque signal du cote 'contre' le trade (H1, M5, flux, H4)."""
+        obs = tf.get("obs") or []
+        out = {"obs_n": len(obs)}
+        for key, col in (("h1", "h1"), ("m5", "m5"), ("fl", "flux"), ("h4", "h4")):
+            for o in obs:
+                if o.get(key) == "contre":
+                    out[f"obs_{col}_gain"], out[f"obs_{col}_pic"] = o["g"], o["pk"]
+                    break
+        out["obs_json"] = json.dumps([{k: v for k, v in o.items() if k != "k"} for o in obs], separators=(",", ":"))[:20000]
+        return out
+
     def _trendf_prefetch_open(self):
         """Charge (hors flux WebSocket) les bougies dont la gestion a besoin ; la gestion lit ensuite le cache seul."""
         for pool in (self.states, self.accum_states):
@@ -12190,6 +12246,7 @@ class BotEngine:
                         self._mtf_candles(tk, "4h", 260)
                         if int(self.cfg.get("TRENDF_EXIT_H1", 0)):
                             self._mtf_candles(tk, "1h", 230)
+                        self._trendf_observe(tk, st.position)                       # v4.625 : mesure seule
                     except Exception as e:
                         print(f"[TENDANCE] prechargement {tk} ignore : {type(e).__name__}: {e}")
 
@@ -12652,7 +12709,8 @@ class BotEngine:
             db.trendf_record_exit(trade_uid, {
                 "exit_ts": int(time.time() * 1000), "exit_price": exit_px, "exit_reason": reason,
                 "pnl_pct": round(sgn * (exit_px / entry - 1) * 100, 4), "hold_h": round((time.time() - tf["opened_ts"]) / 3600, 2),
-                "peak_pct": round(tf.get("peak_pct", 0.0), 4), "d1_trend_exit": d1_label, "h4_trend_exit": h4_label})
+                "peak_pct": round(tf.get("peak_pct", 0.0), 4), "d1_trend_exit": d1_label, "h4_trend_exit": h4_label,
+                **self._trendf_obs_summary(tf)})
         except Exception as e:
             print(f"[TENDANCE] enregistrement de la sortie ignore : {e}")
         self.emit("trade", trade)

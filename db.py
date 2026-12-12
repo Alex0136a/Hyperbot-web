@@ -198,6 +198,12 @@ def init_db():
             for _c in ("pente_atr", "pente_pct", "pente_r2", "lig_sup_dist_pct", "lig_sup_pente_pct", "lig_res_dist_pct", "lig_res_pente_pct", "canal_pct"):
                 if _c not in _have:
                     conn.execute(f"ALTER TABLE {_tb} ADD COLUMN {_c} REAL")
+        # v4.625 : observation du contexte (H1, M5, H4, flux) pendant les trades Tendance (mesure seule)
+        _have = [r[1] for r in conn.execute("PRAGMA table_info(trendf_events)").fetchall()]
+        for _c, _t in (("obs_json", "TEXT"), ("obs_n", "INTEGER"), ("obs_h1_gain", "REAL"), ("obs_h1_pic", "REAL"), ("obs_m5_gain", "REAL"),
+                       ("obs_m5_pic", "REAL"), ("obs_flux_gain", "REAL"), ("obs_flux_pic", "REAL"), ("obs_h4_gain", "REAL"), ("obs_h4_pic", "REAL")):
+            if _c not in _have:
+                conn.execute(f"ALTER TABLE trendf_events ADD COLUMN {_c} {_t}")
         # Migration : ajoute la colonne rsi si la table trades existait deja
         # (CREATE TABLE IF NOT EXISTS n ajoute pas les colonnes manquantes a
         # une table deja creee par une version anterieure du code).
