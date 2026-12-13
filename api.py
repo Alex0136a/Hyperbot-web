@@ -2674,6 +2674,215 @@ def get_strategy_performance_trades(strategy: str, email: str = Depends(require_
     return {"strategy": strategy, "n": len(rows), "net": round(sum(r["net"] for r in rows), 4), "since": db.get_meta("stats_reset_at"), "trades": rows}
 
 
+# ── v4.627 — Onglet « TEST EN COURS » : tous les tests (mesures) en cours, avec leur avancement et un CSV des resultats concernes ──
+# Lecture seule : aucune decision de trading n en depend. Les dates « depuis » sont celles des depots (heure Marigot, UTC-4).
+def _loc_ts(y, m, d, h=0, mi=0):
+    return datetime(y, m, d, h, mi, tzinfo=timezone(timedelta(hours=-4))).timestamp()
+
+
+def _iso_ts(v):
+    try:
+        if v is None or v == "":
+            return None
+        if isinstance(v, (int, float)):
+            return float(v)
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return None
+
+
+def _fmt_loc(v):
+    t = _iso_ts(v)
+    return "" if t is None else datetime.fromtimestamp(t, timezone(timedelta(hours=-4))).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _flat(d, prefix="", out=None, depth=0):
+    out = {} if out is None else out
+    for k, v in (d or {}).items():
+        key = f"{prefix}{k}"
+        if isinstance(v, dict) and depth < 3:
+            _flat(v, key + ".", out, depth + 1)
+        elif isinstance(v, (list, tuple)):
+            out[key] = json.dumps(v, default=str)[:300]
+        else:
+            out[key] = v
+    return out
+
+
+_TEST_CACHE = {"t": 0, "rows": None}
+
+
+def _test_manual_rows():
+    if _TEST_CACHE["rows"] is None or time.time() - _TEST_CACHE["t"] > 45:
+        rows = []
+        for h in bot.manual._history_rows(full=True):
+            if h.get("status") != "closed" or h.get("mode") == "live" or not h.get("closed_at"):
+                continue
+            rows.append(h)
+        _TEST_CACHE.update(t=time.time(), rows=rows)
+    return _TEST_CACHE["rows"]
+
+
+def _is_scalp_row(h):
+    return h.get("strategy_source") == "scalp_crypto" or bool(h.get("scalp"))
+
+
+def _tests_registry():
+    t620, t619, t_prot, t_obs, t627 = _loc_ts(2026, 12, 10, 12), _loc_ts(2026, 12, 10, 0), _loc_ts(2026, 12, 10, 20, 30), _loc_ts(2026, 12, 12, 16), _loc_ts(2026, 12, 13, 12)
+    return [
+        {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
+         "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and (_iso_ts(h.get("opened_at")) or 0) >= t620,
+         "hyp": "Dans le mode tendance (H1, H4, Daily alignés), le verrou armé à +2 % (garde 50 %) fait mieux que l'ancien réglage à +1,5 %.",
+         "ref": "Avant : 11 trades, −0,98 $, 64 % de gagnants, gain moyen 0,59 $, perte moyenne 1,28 $ (il faut ≈ 68 % de gagnants).",
+         "juge": "À ≥ 40 trades, longs et shorts séparés, par vague.", "extras": ["trend_mode", "zone_order.", "lock", "tp_run"]},
+        {"id": "autozone_zones", "nom": "Auto zone — zones, stop élargi et lecture A", "version": "v4.619", "depuis": t619, "cible": 40, "source": "manual",
+         "filtre": lambda h: bool(h.get("zone_order")) and (_iso_ts(h.get("opened_at")) or 0) >= t619,
+         "hyp": "Lecture A : un stop à 1,1 × la distance au bord de la zone ; et un stop élargi (×1,5 / ×2) qui aurait fait mieux sur les STOP LOSS qui reviennent.",
+         "ref": "3 STOP LOSS du 10/12 : retour à l'entrée en 9–31 min, objectif atteint en 39–126 min (×1,5 : +1,66 / +1,31 / −0,82 %).",
+         "juge": "≥ 40 trades avec zone ; ≥ 30 STOP LOSS pour la partie stop élargi ; plancher en ATR à prévoir.", "extras": ["zone_order.", "stop_h", "stop_survivant", "rv042"]},
+        {"id": "autozone_rv042", "nom": "Auto zone — sortie « +0,42 % puis −0,42 % »", "version": "v4.619", "depuis": t619, "cible": 40, "source": "manual",
+         "filtre": lambda h: bool(h.get("zone_order")) and h.get("rv042") is not None and (_iso_ts(h.get("opened_at")) or 0) >= t619,
+         "hyp": "Couper un trade qui touche +0,42 % puis revient à −0,42 % protège les perdants sans trop couper les gagnants.",
+         "ref": "Rejeu de 190 trades : +1,54 $ à ±0,42 %, mais fragile (±0,30 % : −2,81 $).", "juge": "≥ 40 cas observés (la sortie n'est pas active).",
+         "extras": ["rv042", "zone_order."]},
+        {"id": "autozone_nouveaux", "nom": "Auto zone — nouveaux actifs SOL, LINK, AAVE", "version": "v4.60x", "depuis": _loc_ts(2026, 12, 8), "cible": 40, "source": "manual", "par_actif": True,
+         "filtre": lambda h: bool(h.get("zone_order")) and h.get("ticker") in ("SOL", "LINK", "AAVE") and (_iso_ts(h.get("opened_at")) or 0) >= _loc_ts(2026, 12, 8),
+         "hyp": "L'Auto zone fonctionne aussi sur SOL, LINK et AAVE.", "ref": "Aucune référence : actifs récents.", "juge": "≥ 40 trades PAR actif, par sens.", "extras": ["zone_order."]},
+        {"id": "scalp_obs", "nom": "Scalp — gain à +2 / +5 / +10 / +15 min et heure du pic", "version": "v4.627", "depuis": t627, "cible": 200, "source": "manual",
+         "filtre": lambda h: _is_scalp_row(h) and bool(h.get("scalp_obs")) and (_iso_ts(h.get("opened_at")) or 0) >= t627,
+         "hyp": "Une sortie plus rapide des trades qui ne progressent pas réduit la perte (44 % des trades Scalp n'atteignent jamais +0,3 % et perdent −267,7 $ sur 1 500).",
+         "ref": "1 500 trades : brut +2,60 $, frais −107,51 $, net −104,91 $ ; rebond avec H1 et H4 pour : −0,07 $ par trade.",
+         "juge": "≥ 200 trades, par type de setup et par sens ; la règle reste à définir sur ces mesures.", "extras": ["scalp_obs.", "scalp.kind", "scalp.score"]},
+        {"id": "tendance_protections", "nom": "Tendance — protections actives (point d'équilibre +3 %, suiveur serré +8 %)", "version": "v4.616 / v4.622", "depuis": t_prot, "cible": 40, "source": "tendance",
+         "filtre": None, "hyp": "Les protections gardent une partie des gains sans couper les tendances.",
+         "ref": "Avant (44 trades, sans protection) : +5,39 $, 36 % de gagnants, gain moyen 1,24 $, perte moyenne 0,51 $. Les trades ouverts avant le 10/12 20:30 sont marqués « hérité ».",
+         "juge": "≥ 40 trades ouverts après le dépôt, par sens et par vague.", "extras": []},
+        {"id": "tendance_obs", "nom": "Tendance — état D1/H4/H1/M5 et flux pendant le trade", "version": "v4.625 / v4.626", "depuis": t_obs, "cible": 40, "source": "events",
+         "filtre": None, "hyp": "Un retournement H1, M5 ou flux (état « probable » ou « confirmé ») annonce la fin d'un rebond et permet une protection ciblée.",
+         "ref": "Rejeu H1 (200 j) : sortie ou verrou au retournement H1 après pic ≥ 2 % ≈ −0,05 %/trade ; « perte + retournement » ≈ 0 (±0,03 %). Flux et M5 non testables.",
+         "juge": "≥ 40 trades observés, par sens et par vague.", "extras": []},
+    ]
+
+
+def _test_rows(t):
+    """Lignes (dict plat) d'un test."""
+    if t["source"] == "manual":
+        out = []
+        for h in _test_manual_rows():
+            try:
+                if not t["filtre"](h):
+                    continue
+            except Exception:
+                continue
+            f = _flat({k: v for k, v in h.items() if k not in ("history", "log", "events")})
+            keep = {}
+            for k, v in f.items():
+                if any(k == e or (e.endswith(".") and k.startswith(e)) or (not e.endswith(".") and k.startswith(e)) for e in t["extras"]):
+                    keep[k] = v
+            net = h.get("pnl_net")
+            out.append({"id": h.get("id"), "actif": h.get("ticker"), "sens": h.get("direction"), "mode": h.get("mode"), "source": h.get("strategy_label"),
+                        "ouverture": _fmt_loc(h.get("opened_at") or h.get("created_at")), "fermeture": _fmt_loc(h.get("closed_at")), "entree": h.get("entry_price"), "sortie": h.get("exit_price"),
+                        "taille_usd": h.get("notional_usd"), "net": net, "pic_pct": h.get("peak_pct"), "creux_pct": h.get("trough_pct"), "motif": h.get("reason"), **keep})
+        out.sort(key=lambda r: str(r.get("fermeture") or ""))
+        return out
+    if t["source"] == "tendance":
+        out = []
+        for tr in db.get_all_closed_trades():
+            if (tr.get("strategy") or "") != "trend_follow":
+                continue
+            fee = _trade_fee_usd(tr)
+            o = _iso_ts(tr.get("created_at"))
+            out.append({"id": tr.get("id"), "actif": tr.get("coin"), "sens": tr.get("action"), "mode": tr.get("trade_mode"),
+                        "ouverture": tr.get("created_at"), "fermeture": tr.get("closed_at"), "entree": tr.get("entry_price"), "sortie": tr.get("exit_price"),
+                        "taille_usd": tr.get("size_usd"), "net": round(_row_pnl(tr), 4), "pic_pct": tr.get("peak_pnl_pct"), "creux_pct": tr.get("pnl_min_pct"),
+                        "motif": tr.get("reason"), "protections": "actives" if (o or 0) >= t["depuis"] else "hérité (ouvert avant le dépôt)", "frais": round(fee, 4),
+                        "rattrapage": "oui" if "rattrapage" in str(tr.get("reason") or "") else ""})
+        return out
+    if t["source"] == "events":
+        ev = db.trendf_events_since(int(t["depuis"] * 1000), limit=20000)
+        cols = ["asset", "side", "trade_uid", "decision", "price", "entry_ref", "sl", "exit_ts", "exit_price", "exit_reason", "pnl_pct", "hold_h", "peak_pct",
+                "d1_trend", "h4_trend", "obs_n", "obs_h1_gain", "obs_h1_pic", "obs_m5_gain", "obs_m5_pic", "obs_flux_gain", "obs_flux_pic", "obs_h4_gain",
+                "obs_h4_pic", "obs_etat_etendu_gain", "obs_etat_etendu_pic", "obs_etat_probable_gain", "obs_etat_probable_pic", "obs_etat_confirme_gain",
+                "obs_etat_confirme_pic", "obs_etat_sortie", "obs_json"]
+        out = []
+        for e in reversed(ev):
+            if e.get("obs_n") is None or e.get("exit_ts") is None:
+                continue
+            row = {c: e.get(c) for c in cols}
+            row["cloture_signal_utc"] = datetime.fromtimestamp(e["signal_t"] / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M")
+            row["exit_ts"] = datetime.fromtimestamp(e["exit_ts"] / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M")
+            out.append(row)
+        return out
+    return []
+
+
+def _test_summary(t):
+    rows = _test_rows(t)
+    cnt = rows
+    if t["id"] == "tendance_protections":
+        cnt = [r for r in rows if r.get("protections") == "actives"]
+    n = len(cnt)
+    vals = [float(r["net"]) for r in cnt if r.get("net") is not None]
+    if t["source"] == "events":
+        vals = [float(r["pnl_pct"]) for r in cnt if r.get("pnl_pct") is not None]
+    wins = sum(1 for v in vals if v > 0)
+    side = {}
+    for r in cnt:
+        k = str(r.get("sens") or r.get("side") or "?")
+        side[k] = side.get(k, 0) + 1
+    out = {"id": t["id"], "nom": t["nom"], "version": t["version"], "depuis": t["depuis"], "cible": t["cible"], "n": n,
+           "net": round(sum(vals), 3) if vals and t["source"] != "events" else None,
+           "moy_pct": round(sum(vals) / len(vals), 3) if vals and t["source"] == "events" else None,
+           "gagnants_pct": round(wins / len(vals) * 100, 1) if vals else None, "par_sens": side,
+           "total_lignes_csv": len(rows), "hypothese": t["hyp"], "reference": t["ref"], "jugement": t["juge"],
+           "statut": "prêt à juger" if n >= t["cible"] else "en cours"}
+    if t.get("par_actif"):
+        pa = {}
+        for r in cnt:
+            pa[r.get("actif")] = pa.get(r.get("actif"), 0) + 1
+        out["par_actif"] = pa
+        out["statut"] = "prêt à juger" if pa and len(pa) >= 3 and min(pa.values()) >= t["cible"] else "en cours"
+    if t["id"] == "autozone_zones":
+        out["stop_loss"] = sum(1 for r in cnt if "STOP LOSS" in str(r.get("motif") or "").upper())
+    if t["id"] == "tendance_protections":
+        out["herites"] = len(rows) - n
+    return out
+
+
+@app.get("/api/tests")
+def tests_list(email: str = Depends(require_user)):
+    tests = []
+    for t in _tests_registry():
+        try:
+            tests.append(_test_summary(t))
+        except Exception as e:
+            tests.append({"id": t["id"], "nom": t["nom"], "version": t["version"], "erreur": f"{type(e).__name__}: {e}"})
+    return {"tests": tests, "genere": time.time(), "fuseau": "America/Marigot (UTC-4)"}
+
+
+@app.get("/api/tests/{test_id}/csv")
+def tests_csv(test_id: str, email: str = Depends(require_user)):
+    import csv
+    import io
+    t = next((x for x in _tests_registry() if x["id"] == test_id), None)
+    if t is None:
+        raise HTTPException(404, "Test inconnu")
+    rows = _test_rows(t)
+    cols = []
+    for r in rows:
+        for k in r:
+            if k not in cols:
+                cols.append(k)
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
+    w.writerow(cols)
+    for r in rows:
+        w.writerow(["" if r.get(c) is None else (str(r[c]).replace(".", ",") if isinstance(r[c], float) else r[c]) for c in cols])
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%Hh%M")
+    return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="test_{test_id}_{stamp}.csv"'})
+
+
 @app.get("/api/entry-diagnostics")
 def get_entry_diagnostics_all(email: str = Depends(require_user)):
     """v4.40 — SUR DEMANDE EXPLICITE, suite a un ecart de 13h sans aucun

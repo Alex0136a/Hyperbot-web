@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.626";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.627";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -2517,6 +2517,7 @@ function App() {
   const [bilan, setBilan] = useState(null);
   const [bilanLive, setBilanLive] = useState(null);
   const [volatility, setVolatility] = useState(null);
+  const [testsData, setTestsData] = useState(null);      // v4.627 : onglet TEST EN COURS
   const [clock, setClock] = useState({utc:"", local:"", market:""});
   const [botLogs, setBotLogs] = useState([]);
   const [persistentLogs, setPersistentLogs] = useState(false);
@@ -2921,6 +2922,7 @@ Confirmer ?`
     {id:"bilan",label:"💰 Bilan"},
     {id:"bilan_live",label:"🔴 Bilan Live"},
     {id:"volatilite",label:"📈 Volatilité"},
+    {id:"tests",label:"🧪 TEST EN COURS"},      // v4.627
   ];
 
   return (
@@ -3099,7 +3101,7 @@ Confirmer ?`
       {/* TABS */}
       <div style={{display:"flex",borderBottom:"1px solid #1e2d4a",background:"#0f1629",overflowX:"auto"}}>
         {TABS.map(t=>(
-          <button key={t.id} onClick={()=>{setTab(t.id); if(t.id==="stats") apiCall("/api/stats/daily","GET",null,token).then(r=>setDailyStats(r)); if(t.id==="rapport") loadData(); if(t.id==="bilan") apiCall("/api/bilan","GET",null,token).then(r=>setBilan(r)); if(t.id==="bilan_live") apiCall("/api/bilan-live","GET",null,token).then(r=>setBilanLive(r)); if(t.id==="parametres") apiCall("/api/config/advanced","GET",null,token).then(r=>setAdvancedSettings(r)); if(t.id==="volatilite") apiCall("/api/volatility","GET",null,token).then(r=>setVolatility(r));}} style={{padding:"10px 14px",background:"transparent",border:"none",borderBottom:tab===t.id?"2px solid #3b82f6":"2px solid transparent",color:tab===t.id?"#60a5fa":"#64748b",fontSize:11,fontWeight:tab===t.id?700:400,whiteSpace:"nowrap"}}>
+          <button key={t.id} onClick={()=>{setTab(t.id); if(t.id==="stats") apiCall("/api/stats/daily","GET",null,token).then(r=>setDailyStats(r)); if(t.id==="rapport") loadData(); if(t.id==="bilan") apiCall("/api/bilan","GET",null,token).then(r=>setBilan(r)); if(t.id==="bilan_live") apiCall("/api/bilan-live","GET",null,token).then(r=>setBilanLive(r)); if(t.id==="parametres") apiCall("/api/config/advanced","GET",null,token).then(r=>setAdvancedSettings(r)); if(t.id==="volatilite") apiCall("/api/volatility","GET",null,token).then(r=>setVolatility(r)); if(t.id==="tests") apiCall("/api/tests","GET",null,token).then(r=>setTestsData(r)).catch(e=>alert("Erreur: "+e.message));}} style={{padding:"10px 14px",background:"transparent",border:"none",borderBottom:tab===t.id?"2px solid #3b82f6":"2px solid transparent",color:tab===t.id?"#60a5fa":"#64748b",fontSize:11,fontWeight:tab===t.id?700:400,whiteSpace:"nowrap"}}>
             {t.label}
           </button>
         ))}
@@ -6359,6 +6361,59 @@ Confirmer ?`
       )}
 
       {/* BILAN */}
+      {tab==="tests" && (
+        <div style={{padding:16,maxWidth:900}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10,gap:10}}>
+            <div style={{fontSize:11,color:"#94a3b8",lineHeight:1.6}}>
+              Tous les tests (mesures) en cours : hypothèse fixée avant les résultats, avancement par rapport à la cible, et un CSV des résultats concernés. Lecture seule : aucune règle de trading n'en dépend. Heure Marigot (UTC−4). Les résultats exploratoires sont à confirmer sur de nouvelles données ; jugement à ≥ 40 trades, par sens (long / short) et par vague.
+            </div>
+            <button onClick={()=>apiCall("/api/tests","GET",null,token).then(r=>setTestsData(r)).catch(e=>alert("Erreur: "+e.message))}
+              style={{background:"#0f1629",border:"1px solid #1e2d4a",borderRadius:6,padding:"6px 12px",color:"#60a5fa",fontSize:10,cursor:"pointer",whiteSpace:"nowrap"}}>🔄 Actualiser</button>
+          </div>
+          {!testsData && <div style={{color:"#94a3b8",fontSize:12}}>Chargement…</div>}
+          {testsData && (testsData.tests||[]).map(t=>{
+            const pct = t.cible ? Math.min(100, Math.round((t.n||0)/t.cible*100)) : 0;
+            const ready = t.statut==="prêt à juger";
+            const dt = t.depuis ? new Date(t.depuis*1000).toLocaleString("fr-FR",{timeZone:"America/Marigot",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "";
+            return (
+              <div key={t.id} style={{background:"#0f1629",border:"1px solid "+(ready?"#22c55e":"#1e2d4a"),borderRadius:10,padding:12,marginBottom:10}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8,flexWrap:"wrap"}}>
+                  <div style={{fontSize:13,fontWeight:700,color:"#e2e8f0"}}>{t.nom}</div>
+                  <span style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:10,background:ready?"#14532d":"#1e293b",color:ready?"#86efac":"#fbbf24"}}>{t.erreur?"erreur":t.statut}</span>
+                </div>
+                {t.erreur ? <div style={{fontSize:11,color:"#f87171",marginTop:6}}>{t.erreur}</div> : <>
+                <div style={{fontSize:10,color:"#64748b",marginTop:2}}>depuis {t.version}{dt?` · ${dt}`:""}</div>
+                <div style={{height:6,background:"#1e293b",borderRadius:3,margin:"8px 0",overflow:"hidden"}}><div style={{width:pct+"%",height:"100%",background:ready?"#22c55e":"#3b82f6"}}/></div>
+                <div style={{display:"flex",gap:14,flexWrap:"wrap",fontSize:11,color:"#cbd5e1"}}>
+                  <span><b>{t.n}</b> / {t.cible} trades</span>
+                  {t.net!=null && <span>net <b style={{color:t.net>=0?"#4ade80":"#f87171"}}>{t.net>=0?"+":""}{t.net} $</b></span>}
+                  {t.moy_pct!=null && <span>moyenne <b style={{color:t.moy_pct>=0?"#4ade80":"#f87171"}}>{t.moy_pct>=0?"+":""}{t.moy_pct} %</b></span>}
+                  {t.gagnants_pct!=null && <span>{t.gagnants_pct} % gagnants</span>}
+                  {t.par_sens && Object.keys(t.par_sens).length>0 && <span>{Object.entries(t.par_sens).map(([k,v])=>`${k} ${v}`).join(" · ")}</span>}
+                  {t.par_actif && <span>{Object.entries(t.par_actif).map(([k,v])=>`${k} ${v}`).join(" · ")}</span>}
+                  {t.stop_loss!=null && <span>STOP LOSS {t.stop_loss} / 30</span>}
+                  {t.herites!=null && <span>hérités (sans protection) {t.herites}</span>}
+                </div>
+                <div style={{fontSize:11,color:"#94a3b8",marginTop:8,lineHeight:1.5}}><b style={{color:"#cbd5e1"}}>Hypothèse :</b> {t.hypothese}</div>
+                <div style={{fontSize:11,color:"#94a3b8",marginTop:4,lineHeight:1.5}}><b style={{color:"#cbd5e1"}}>Référence :</b> {t.reference}</div>
+                <div style={{fontSize:11,color:"#94a3b8",marginTop:4,lineHeight:1.5}}><b style={{color:"#cbd5e1"}}>Jugement :</b> {t.jugement}</div>
+                <div style={{marginTop:8}}><button onClick={async()=>{
+                  try{
+                    const r = await fetch(`${API}/api/tests/${t.id}/csv`,{headers:{Authorization:`Bearer ${token}`}});
+                    if(!r.ok){ let d={}; try{d=await r.json();}catch(_){} throw new Error(d.detail||`Erreur ${r.status}`); }
+                    const blob = await r.blob(); const cd = r.headers.get("Content-Disposition")||""; const m = cd.match(/filename="([^"]+)"/);
+                    const url = URL.createObjectURL(blob); const a = document.createElement("a");
+                    a.href = url; a.download = m?m[1]:`test_${t.id}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+                  }catch(e){ alert("Export impossible : "+e.message); }
+                }} style={{background:"#334155",border:"none",borderRadius:7,padding:"7px 12px",color:"#e2e8f0",fontFamily:"inherit",fontSize:11,fontWeight:700,cursor:"pointer"}}>📥 CSV des résultats ({t.total_lignes_csv} ligne(s))</button></div>
+                </>}
+              </div>
+            );
+          })}
+          {testsData && <div style={{fontSize:10,color:"#64748b",marginTop:6}}>À venir (pas encore mesuré) : Tendance en parallèle d'un autre mode (v4.624), trades de rattrapage. Ils sont repérables dans le CSV « Tendance — protections actives » (colonne rattrapage).</div>}
+        </div>
+      )}
+
       {tab==="volatilite" && (
         <div style={{padding:16,maxWidth:700}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>

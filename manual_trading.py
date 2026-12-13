@@ -2376,6 +2376,15 @@ class ManualTrading:
             item["rv042"] = round(move, 3)
             item["rv042_peak"] = round(item["peak_pct"], 3)
             item["rv042_min"] = round((time.time() - float(item.get("opened_at") or time.time())) / 60, 1)
+        if item.get("scalp") or item.get("strategy_source") == "scalp_crypto":      # v4.627 — OBSERVATION SEULE (aucun effet) : gain a +2 / +5 / +10 / +15 min et heure du pic
+            _el = (time.time() - float(item.get("opened_at") or time.time())) / 60
+            _ob = item.setdefault("scalp_obs", {})
+            for _k in (2, 5, 10, 15):
+                if f"g{_k}" not in _ob and _el >= _k:
+                    _ob[f"g{_k}"] = round(move, 3)
+            if item["peak_pct"] > _ob.get("pk", -1):
+                _ob["pk"] = round(item["peak_pct"], 3)
+                _ob["pk_min"] = round(_el, 1)
         if item.get("strategy_source") == "swing_support":      # v4.439 : stops FANTOMES (observation seule, aucun effet sur la position)
             for _s in (2, 3):
                 if move <= -_s and f"shadow{_s}_ts" not in item:

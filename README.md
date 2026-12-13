@@ -2463,3 +2463,12 @@ Chaque échelle est lue du point de vue du trade (D1 et H4 : pour / neutre / con
 - À analyser à ≥ 40 trades, par sens et par vague : résultat final selon l'état atteint, et ce qu'aurait valu une sortie ou un stop resserré à ce moment.
 
 Fichiers : `bot_engine.py` (BOT_VERSION 4.626), `db.py`, `api.py`, `index_src.html` / `index.html` (UI 4.626).
+
+## v4.627 — Onglet « TEST EN COURS » + observation du Scalp (mesure seule, aucune règle modifiée)
+
+- **Observation Scalp** : sur chaque trade Scalp, le gain à +2, +5, +10 et +15 min et le pic avec son heure (`scalp_obs.g2/g5/g10/g15`, `pk`, `pk_min`) sont enregistrés dans l'historique. Objectif : savoir si les trades qui ne progressent pas (44 % ne passent jamais +0,3 %, −267,7 $ sur 1 500) se reconnaissent assez tôt pour une sortie plus rapide. Rien n'en dépend.
+- **Onglet « 🧪 TEST EN COURS »** : tous les tests en cours (hypothèse fixée avant les résultats, référence, version et date de départ, avancement n / cible, net, % de gagnants, longs / shorts, statut « en cours » ou « prêt à juger ») avec un bouton **CSV des résultats concernés** par test. API : `GET /api/tests` et `GET /api/tests/{id}/csv`. Lecture seule.
+- Tests listés : Auto zone mode tendance (verrou +2 %, v4.620) · Auto zone zones / stop élargi / lecture A (v4.619) · Auto zone « +0,42 % puis −0,42 % » · Auto zone SOL, LINK, AAVE · Scalp +2/+5/+10/+15 min · Tendance protections actives (trades hérités marqués à part ; trades de rattrapage marqués) · Tendance état D1/H4/H1/M5 et flux (v4.625 / v4.626).
+- Pour ajouter un test : une entrée dans `_tests_registry()` (api.py).
+
+Fichiers : `manual_trading.py`, `bot_engine.py` (BOT_VERSION 4.627), `api.py`, `index_src.html` / `index.html` (UI 4.627).
