@@ -2736,6 +2736,7 @@ def _is_scalp_row(h):
 def _tests_registry():
     t620, t619, t_prot, t_obs, t627 = _loc_ts(2026, 12, 10, 12), _loc_ts(2026, 12, 10, 0), _loc_ts(2026, 12, 10, 20, 30), _loc_ts(2026, 12, 12, 16), _loc_ts(2026, 12, 13, 12)
     t628 = _loc_ts(2026, 12, 14, 21, 30)
+    t629 = _loc_ts(2026, 12, 15, 0, 30)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and t620 <= (_iso_ts(h.get("opened_at")) or 0) < t628,
@@ -2747,6 +2748,11 @@ def _tests_registry():
          "hyp": "Une fois le pic de prix à +4 %, garantir 80 % du pic (au lieu de 50 %) améliore le résultat des trades du mode tendance.",
          "ref": "Rejeu H1 200 j (513 entrées simulées) : 50 % seul −0,075 %/trade ; 80 % dès +4 % −0,004 % ; 67 trades à pic ≥ 4 % : +3,47 → +4,02 %. Exploratoire.",
          "juge": "Au plus tôt à ≥ 40 trades du mode tendance, dont ceux à pic ≥ 4 % (rares) : comparer avec le rejeu du verrou à 50 % sur les mêmes trades (colonnes trend_obs.pk / pk_min / cr).", "extras": ["trend_mode", "trend_obs", "lock2"]},
+        {"id": "autozone_entrees_manquees", "nom": "Auto zone — entrées non prises en tendance (cible : 14 jours d'observation)", "version": "v4.629", "depuis": t629, "cible": 14, "source": "zonemiss",
+         "filtre": None, "unite": "jours",
+         "hyp": "En tendance persistante (H1, H4, Daily alignés), les occasions perdues viennent surtout de l'absence de zone, pas du plafond d'ordres ni de l'actif déjà pris.",
+         "ref": "Aucune mesure avant : jamais plus de 5 trades ouverts en même temps ; 18 ordres annulés « position déjà ouverte » depuis fin octobre.",
+         "juge": "≥ 14 jours : par catégorie de refus, combien de passages en tendance alignée, et ce que le prix a fait ensuite (prix début / fin / haut / bas de l'heure). Sert à dessiner la règle « ouvrir plus de trades corrélés ».", "extras": []},
         {"id": "autozone_zones", "nom": "Auto zone — zones, stop élargi et lecture A", "version": "v4.619", "depuis": t619, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and (_iso_ts(h.get("opened_at")) or 0) >= t619,
          "hyp": "Lecture A : un stop à 1,1 × la distance au bord de la zone ; et un stop élargi (×1,5 / ×2) qui aurait fait mieux sur les STOP LOSS qui reviennent.",
@@ -2810,6 +2816,16 @@ def _test_rows(t):
                         "motif": tr.get("reason"), "protections": "actives" if (o or 0) >= t["depuis"] else "hérité (ouvert avant le dépôt)", "frais": round(fee, 4),
                         "rattrapage": "oui" if "rattrapage" in str(tr.get("reason") or "") else ""})
         return out
+    if t["source"] == "zonemiss":
+        out = []
+        for e in db.zoneord_miss_since(int(t["depuis"] * 1000)):
+            hr = e["hour_ms"] / 1000.0
+            pf, pl = e.get("price_first"), e.get("price_last")
+            mv = (round((pl - pf) / pf * 100, 3) if pf and pl else None)
+            out.append({"heure_locale": _fmt_loc(hr), "actif": e["symbol"], "sens": e["side"], "categorie": e["cat"], "passages": e["n"],
+                        "passages_tendance_alignee": e["n_aligned"], "trades_auto_zone_ouverts_meme_sens_max": e["same_dir_open"],
+                        "prix_debut": pf, "prix_fin": pl, "prix_haut": e.get("price_hi"), "prix_bas": e.get("price_lo"), "mouvement_heure_pct": mv})
+        return out
     if t["source"] == "events":
         ev = db.trendf_events_since(int(t["depuis"] * 1000), limit=20000)
         cols = ["asset", "side", "trade_uid", "decision", "price", "entry_ref", "sl", "exit_ts", "exit_price", "exit_reason", "pnl_pct", "hold_h", "peak_pct",
@@ -2830,6 +2846,16 @@ def _test_rows(t):
 
 def _test_summary(t):
     rows = _test_rows(t)
+    if t["source"] == "zonemiss":
+        jours = {str(r.get("heure_locale"))[:10] for r in rows}
+        cats = {}
+        for r in rows:
+            if int(r.get("passages_tendance_alignee") or 0) > 0:
+                cats[r["categorie"]] = cats.get(r["categorie"], 0) + int(r["passages_tendance_alignee"])
+        return {"id": t["id"], "nom": t["nom"], "version": t["version"], "depuis": t["depuis"], "cible": t["cible"], "n": len(jours), "unite": "jours",
+                "net": None, "moy_pct": None, "gagnants_pct": None, "par_sens": {}, "refus_en_tendance_par_categorie": cats,
+                "total_lignes_csv": len(rows), "hypothese": t["hyp"], "reference": t["ref"], "jugement": t["juge"],
+                "statut": "prêt à juger" if len(jours) >= t["cible"] else "en cours"}
     cnt = rows
     if t["id"] == "tendance_protections":
         cnt = [r for r in rows if r.get("protections") == "actives"]

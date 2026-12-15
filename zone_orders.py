@@ -14,6 +14,8 @@ DEFAULTS = {"ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_L
 class ZoneOrders:
     def __init__(self, bot, manual):
         self.bot, self.manual = bot, manual
+        self._miss = {}         # v4.629 : agregats (heure, actif, sens, categorie) en attente d'ecriture
+        self._miss_flush_ts = time.time()
         self.diag = {}          # ticker -> (ts, texte) : pourquoi un ordre est (ou n'est pas) programme
         self._last = 0
         self._busy = False
@@ -609,11 +611,59 @@ class ZoneOrders:
                     if it.get("status") == "scheduled":
                         self.manual._finish_order(it, "cancelled", f"ordre sur zone annulé : {r}")
 
+    @staticmethod
+    def _miss_cat(msg):
+        """v4.629 : classe le message de refus d'une entree en categorie courte (mesure seule)."""
+        m = str(msg or "").lower()
+        if m.startswith("ordre programmé à"):
+            return "cree"
+        for key, cat in (("déjà programmé", "ordre_deja_programme"), ("position déjà ouverte", "actif_deja_pris"), ("btc", "btc_contre"),
+                         ("trop loin", "zone_trop_loin"), ("éloigné", "zone_trop_loin"), ("tendance", "tendance_contraire_zone"),
+                         ("refusé par le moteur", "refus_moteur"), ("maximal", "plafond_ordres")):
+            if key in m:
+                return cat
+        return "pas_de_zone"
+
+    def _miss_note(self, t, side, msg, price):
+        """v4.629 : MESURE SEULE : agrege par heure (heure locale UTC-4) pourquoi une entree n'a pas eu lieu. Ne bloque rien, jamais d'exception vers l'appelant."""
+        try:
+            now = time.time()
+            hour_ms = int(now // 3600 * 3600 * 1000)
+            aligned = 1 if self.trend_aligned(t, side) else 0
+            same = sum(1 for i in list(self.manual.items.values()) if i.get("zone_order") and i.get("direction") == side and i.get("status") in ("opening", "open", "closing"))
+            k = (hour_ms, t, side, self._miss_cat(msg))
+            acc = self._miss.setdefault(k, {"n": 0, "na": 0, "same": 0, "pf": price, "pl": price, "hi": price, "lo": price})
+            acc["n"] += 1
+            acc["na"] += aligned
+            acc["same"] = max(acc["same"], same)
+            if price:
+                acc["pl"] = price
+                acc["hi"] = max(acc["hi"] or price, price)
+                acc["lo"] = min(acc["lo"] or price, price)
+                if not acc["pf"]:
+                    acc["pf"] = price
+            if now - self._miss_flush_ts > 300:
+                self._miss_flush()
+        except Exception:
+            pass
+
+    def _miss_flush(self):
+        try:
+            self._miss_flush_ts = time.time()
+            rows = [(k[0], k[1], k[2], k[3], a["n"], a["na"], a["same"], a["pf"], a["pl"], a["hi"], a["lo"]) for k, a in self._miss.items()]
+            self._miss = {}
+            import db
+            db.zoneord_miss_flush(rows)
+        except Exception:
+            pass
+
     def _create_pass(self):
         c = {k: float(self.c(k)) for k in DEFAULTS if k not in ("ZONEORD_ON", "ZONEORD_LIVE", "ZONEORD_SYMBOLS")}
         for t in list(self.c("ZONEORD_SYMBOLS")):
             if len(self._mine()) >= int(c["ZONEORD_MAX_ORDERS"]):
                 self.diag[t] = (time.time(), "nombre maximal d'ordres sur zone atteint")
+                for _sd in ("long", "short"):
+                    self._miss_note(t, _sd, "maximal", None)      # v4.629 : mesure seule
                 continue
             self.why = ""
             v = self.view(t)
@@ -624,10 +674,12 @@ class ZoneOrders:
             for side in ("long", "short"):
                 if any(i["ticker"] == t and i["direction"] == side for i in self._mine()):
                     msgs.append(f"{side} : ordre déjà programmé")
+                    self._miss_note(t, side, "déjà programmé", (v or {}).get("price"))      # v4.629 : mesure seule
                     continue
                 bw = self.btc_against(side)      # v4.612
                 if bw:
                     msgs.append(f"{side} : {bw}")
+                    self._miss_note(t, side, "btc", (v or {}).get("price"))      # v4.629 : mesure seule
                     k_ = (t, side)
                     last_ = getattr(self, "_btc_log", {}).get(k_, 0)
                     if time.time() - last_ > 1800:
@@ -637,11 +689,15 @@ class ZoneOrders:
                 pl, why = (self.plan_recent(side, v, c) if v.get("recent") else self.plan(side, v, c))
                 if pl is None:
                     msgs.append(f"{side} : {why}")
+                    self._miss_note(t, side, why, (v or {}).get("price"))      # v4.629 : mesure seule
                     continue
                 if self.manual.ticker_busy(t):
                     msgs.append(f"{side} : position déjà ouverte")
+                    self._miss_note(t, side, "position déjà ouverte", (v or {}).get("price"))      # v4.629 : mesure seule
                     continue
-                msgs.append(f"{side} : " + self._submit(t, side, v, pl, c))
+                _sres = self._submit(t, side, v, pl, c)
+                msgs.append(f"{side} : " + _sres)
+                self._miss_note(t, side, _sres, (v or {}).get("price"))      # v4.629 : mesure seule
             if v.get("recent"):
                 msgs.insert(0, f"fenêtre {v['hours']:g} h : {v['win_lo']:.6g}–{v['win_hi']:.6g}, prix {v['price']:.6g}, élan 1 h {v['mom_pct']:+d} % de la fenêtre, tendance {v.get('trend_tf', 'Daily')} {v['trend']}{(' (Daily ' + str(v.get('trend_d')) + ')') if v.get('trend_tf') == 'H1' and v.get('trend_d') != v['trend'] else ''}")
             self.diag[t] = (time.time(), " · ".join(msgs))

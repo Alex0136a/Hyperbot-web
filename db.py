@@ -119,6 +119,12 @@ def init_db():
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_flow_5m_t0 ON flow_5m (t0)")
+        # v4.629 — Auto zone : pourquoi une entree n a PAS eu lieu, par heure / actif / sens (MESURE SEULE)
+        conn.execute("""CREATE TABLE IF NOT EXISTS zoneord_miss (
+            hour_ms INTEGER NOT NULL, symbol TEXT NOT NULL, side TEXT NOT NULL, cat TEXT NOT NULL,
+            n INTEGER DEFAULT 0, n_aligned INTEGER DEFAULT 0, same_dir_open INTEGER DEFAULT 0,
+            price_first REAL, price_last REAL, price_hi REAL, price_lo REAL,
+            PRIMARY KEY (hour_ms, symbol, side, cat))""")
         conn.execute("CREATE TABLE IF NOT EXISTS flow_5m_alive (t0 INTEGER PRIMARY KEY)")
         # v4.353 — journal du SCALP Forex : chaque setup detecte (pris OU filtre) + son issue 60 min plus tard
         conn.execute("""
@@ -1525,5 +1531,36 @@ def trendf_events_since(since_ms, limit=5000):
 def trendf_events_prune(older_than_ms):
     with _lock, _connect() as conn:
         n = conn.execute("DELETE FROM trendf_events WHERE ts < ?", (older_than_ms,)).rowcount
+        conn.commit()
+    return n
+
+
+def zoneord_miss_flush(rows):
+    """v4.629 : ajoute des agregats (hour_ms, symbol, side, cat, n, n_aligned, same_dir_open, price_first, price_last, price_hi, price_lo)."""
+    if not rows:
+        return 0
+    with _lock, _connect() as conn:
+        for r in rows:
+            conn.execute("""INSERT INTO zoneord_miss (hour_ms, symbol, side, cat, n, n_aligned, same_dir_open, price_first, price_last, price_hi, price_lo)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(hour_ms, symbol, side, cat) DO UPDATE SET
+                  n = n + excluded.n, n_aligned = n_aligned + excluded.n_aligned,
+                  same_dir_open = MAX(same_dir_open, excluded.same_dir_open),
+                  price_last = excluded.price_last,
+                  price_hi = MAX(COALESCE(price_hi, excluded.price_hi), excluded.price_hi),
+                  price_lo = MIN(COALESCE(price_lo, excluded.price_lo), excluded.price_lo)""", r)
+        conn.commit()
+    return len(rows)
+
+
+def zoneord_miss_since(since_ms, limit=50000):
+    with _lock, _connect() as conn:
+        rows = conn.execute("SELECT * FROM zoneord_miss WHERE hour_ms >= ? ORDER BY hour_ms, symbol, side, cat LIMIT ?", (since_ms, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+
+def zoneord_miss_prune(older_than_ms):
+    with _lock, _connect() as conn:
+        n = conn.execute("DELETE FROM zoneord_miss WHERE hour_ms < ?", (older_than_ms,)).rowcount
         conn.commit()
     return n

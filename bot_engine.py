@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.628"
+BOT_VERSION = "4.629"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -12798,6 +12798,10 @@ class BotEngine:
             if now - getattr(self, "_trendf_prune_last", 0) > 86400:
                 self._trendf_prune_last = now
                 db.trendf_events_prune(int((now - 120 * 86400) * 1000))
+                try:
+                    db.zoneord_miss_prune(int((now - 120 * 86400) * 1000))      # v4.629
+                except Exception:
+                    pass
         except Exception as e:
             print(f"[TENDANCE] evaluation ignoree : {type(e).__name__}: {e}")
 

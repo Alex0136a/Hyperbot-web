@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.628";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.629";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -6385,7 +6385,7 @@ Confirmer ?`
                 <div style={{fontSize:10,color:"#64748b",marginTop:2}}>depuis {t.version}{dt?` · ${dt}`:""}</div>
                 <div style={{height:6,background:"#1e293b",borderRadius:3,margin:"8px 0",overflow:"hidden"}}><div style={{width:pct+"%",height:"100%",background:ready?"#22c55e":"#3b82f6"}}/></div>
                 <div style={{display:"flex",gap:14,flexWrap:"wrap",fontSize:11,color:"#cbd5e1"}}>
-                  <span><b>{t.n}</b> / {t.cible} trades</span>
+                  <span><b>{t.n}</b> / {t.cible} {t.unite||"trades"}</span>
                   {t.net!=null && <span>net <b style={{color:t.net>=0?"#4ade80":"#f87171"}}>{t.net>=0?"+":""}{t.net} $</b></span>}
                   {t.moy_pct!=null && <span>moyenne <b style={{color:t.moy_pct>=0?"#4ade80":"#f87171"}}>{t.moy_pct>=0?"+":""}{t.moy_pct} %</b></span>}
                   {t.gagnants_pct!=null && <span>{t.gagnants_pct} % gagnants</span>}
@@ -6393,6 +6393,7 @@ Confirmer ?`
                   {t.par_actif && <span>{Object.entries(t.par_actif).map(([k,v])=>`${k} ${v}`).join(" · ")}</span>}
                   {t.stop_loss!=null && <span>STOP LOSS {t.stop_loss} / 30</span>}
                   {t.herites!=null && <span>hérités (sans protection) {t.herites}</span>}
+                  {t.refus_en_tendance_par_categorie && Object.keys(t.refus_en_tendance_par_categorie).length>0 && <span>refus en tendance alignée : {Object.entries(t.refus_en_tendance_par_categorie).map(([k,v])=>`${k} ${v}`).join(" · ")}</span>}
                 </div>
                 <div style={{fontSize:11,color:"#94a3b8",marginTop:8,lineHeight:1.5}}><b style={{color:"#cbd5e1"}}>Hypothèse :</b> {t.hypothese}</div>
                 <div style={{fontSize:11,color:"#94a3b8",marginTop:4,lineHeight:1.5}}><b style={{color:"#cbd5e1"}}>Référence :</b> {t.reference}</div>

@@ -2484,3 +2484,15 @@ Fichiers : `manual_trading.py`, `bot_engine.py` (BOT_VERSION 4.627), `api.py`, `
 Tests : py_compile OK ; simulation de `_manage` (short, pic 4,5 %) : stop à 98,0 sans règle, 96,8 à +4 % avec 80 %, 96,4 à +4,5 % ; réglage à 0 → ancien comportement ; `trend_obs` enregistré.
 
 Fichiers : `manual_trading.py`, `zone_orders.py`, `bot_engine.py` (BOT_VERSION 4.628), `api.py`, `index_src.html` / `index.html` (UI 4.628), `README.md`.
+
+## v4.629 — Auto zone : pourquoi une entrée n'a PAS eu lieu (MESURE SEULE, aucune règle modifiée)
+
+Question : en tendance persistante et corrélée, le bot laisse-t-il passer des occasions ? Qu'est-ce qui l'en empêche : le plafond d'ordres (`ZONEORD_MAX_ORDERS` = 5, il ne compte que les ordres programmés), l'actif déjà pris (un seul sens à la fois par actif), BTC contraire, ou l'absence de zone ?
+- À chaque passage (toutes les 60 s) et pour chaque actif et chaque sens, la raison du non-déclenchement est classée : `cree`, `plafond_ordres`, `ordre_deja_programme`, `actif_deja_pris`, `btc_contre`, `zone_trop_loin`, `tendance_contraire_zone`, `refus_moteur`, `pas_de_zone`. On note aussi si H1, H4 et Daily étaient alignées dans ce sens (`passages_tendance_alignee`), le nombre maximal de trades Auto zone déjà ouverts dans le même sens, et le prix début / fin / haut / bas de l'heure (donc ce que le marché a fait ensuite).
+- Agrégé par heure et écrit toutes les 5 min dans la table `zoneord_miss` (conservée 120 j). Aucun effet sur les ordres ; toute erreur est ignorée.
+- Onglet « TEST EN COURS » : nouveau test « Auto zone — entrées non prises en tendance » (cible : 14 jours d'observation), avec le détail des refus en tendance alignée et un CSV (`heure_locale`, `actif`, `sens`, `categorie`, `passages`, `passages_tendance_alignee`, `trades_auto_zone_ouverts_meme_sens_max`, `prix_*`, `mouvement_heure_pct`).
+- Sert à définir ensuite, avec chiffres, la règle « ouvrir plus de trades corrélés » (idée de Mathieu : en corrélation, ouvrir le maximum de trades corrélés, puis, après confirmation, en ajouter d'autres sans tenir compte de la zone). Cette règle n'est PAS implémentée.
+
+Tests : py_compile OK ; classement des messages, agrégation et cumul sur 2 écritures (base temporaire) ; résumé et lignes du test sur données simulées.
+
+Fichiers : `db.py`, `zone_orders.py`, `bot_engine.py` (BOT_VERSION 4.629), `api.py`, `index_src.html` / `index.html` (UI 4.629), `README.md`.
