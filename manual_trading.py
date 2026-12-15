@@ -2385,6 +2385,18 @@ class ManualTrading:
             if item["peak_pct"] > _ob.get("pk", -1):
                 _ob["pk"] = round(item["peak_pct"], 3)
                 _ob["pk_min"] = round(_el, 1)
+        if item.get("trend_mode"):      # v4.628 : mesure du mode tendance (aucun effet) : gain a 1/2/4/8/12/24 h, pic + heure du pic, creux + heure du creux
+            _el = (time.time() - float(item.get("opened_at") or time.time())) / 60
+            _tb = item.setdefault("trend_obs", {})
+            for _h in (1, 2, 4, 8, 12, 24):
+                if f"g{_h}h" not in _tb and _el >= _h * 60:
+                    _tb[f"g{_h}h"] = round(move, 3)
+            if item["peak_pct"] > _tb.get("pk", -1):
+                _tb["pk"] = round(item["peak_pct"], 3)
+                _tb["pk_min"] = round(_el, 1)
+            if move < _tb.get("cr", 1e9):
+                _tb["cr"] = round(move, 3)
+                _tb["cr_min"] = round(_el, 1)
         if item.get("strategy_source") == "swing_support":      # v4.439 : stops FANTOMES (observation seule, aucun effet sur la position)
             for _s in (2, 3):
                 if move <= -_s and f"shadow{_s}_ts" not in item:
@@ -2393,6 +2405,17 @@ class ManualTrading:
         # v4.343 — VERROU PROGRESSIF : des que le gain maximal atteint le seuil, le SL monte pour garantir
         # une part (lock_fraction) de ce gain maximal. Il ne fait que MONTER (long) / DESCENDRE (short).
         la, lf = item.get("lock_arm_pct"), item.get("lock_fraction")
+        # v4.628 — mode tendance : second palier. Une fois le pic de prix >= ZONEORD_TREND_LOCK2_ARM (4 %), le verrou garantit ZONEORD_TREND_LOCK2_FRAC (80 %) du pic
+        # au lieu de 50 %. 0 = desactive. Ne fait que monter (long) / descendre (short), comme le verrou normal.
+        if la and lf and item.get("trend_mode"):
+            _l2a, _l2f = float(self.cfg.get("ZONEORD_TREND_LOCK2_ARM", 4.0) or 0), float(self.cfg.get("ZONEORD_TREND_LOCK2_FRAC", 0.8) or 0)
+            if _l2a > 0 and _l2f > lf and item["peak_pct"] >= _l2a:
+                lf = _l2f
+                if not item.get("lock2_active"):
+                    item["lock2_active"] = True
+                    item["lock2_at_pct"] = round(item["peak_pct"], 3)
+                    self._log(f"#{item['id']} {item['ticker']} : pic +{item['peak_pct']:.2f}% — verrou du mode tendance porte a {int(_l2f * 100)} % du pic", "signal")
+                    self._save(item)
         if la and lf and item["peak_pct"] >= la:
             lock_pct = lf * item["peak_pct"]
             new_sl = item["entry_price"] * (1 + sign * lock_pct / 100)

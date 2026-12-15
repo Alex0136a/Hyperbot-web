@@ -2472,3 +2472,15 @@ Fichiers : `bot_engine.py` (BOT_VERSION 4.626), `db.py`, `api.py`, `index_src.ht
 - Pour ajouter un test : une entrée dans `_tests_registry()` (api.py).
 
 Fichiers : `manual_trading.py`, `bot_engine.py` (BOT_VERSION 4.627), `api.py`, `index_src.html` / `index.html` (UI 4.627).
+
+## v4.628 — Auto zone, mode tendance : verrou à 80 % du pic dès +4 % de prix (changement de règle, validé par Mathieu) + mesure du chemin
+
+- **Règle** : dans le mode tendance (H1, H4 et Daily alignés), le verrou garantit toujours 50 % du pic de prix dès +2 % ; une fois le pic de prix à **+4 %**, il garantit **80 %** du pic (le stop ne fait que monter / descendre). Réglages : `ZONEORD_TREND_LOCK2_ARM` (4,0 ; 0 = désactivé) et `ZONEORD_TREND_LOCK2_FRAC` (0,8), dans les réglages avancés. Marqueurs sur le trade : `lock2_active`, `lock2_at_pct`. Même règle en paper et en live (le live reste manuel).
+- **Raison** : rejeu exploratoire sur 200 jours de bougies H1 (BTC, ETH, TAO, SUI), 513 entrées simulées avec la géométrie du mode tendance (SL 2 %, TP 6 %, verrou 50 % dès +2 %, trailing 1 % après 24 h, coûts 0,19 %) : 50 % seul −0,075 %/trade ; 80 % dès +4 % −0,004 % (meilleur dans les deux moitiés de la période, longs et shorts) ; sur les 67 trades à pic ≥ 4 % : +3,47 → +4,02 %. Limites : bougies H1 (ordre intra-heure inconnu, le test favorise un peu les verrous serrés), entrées de substitution, 4 actifs. Le verrou à 80 % dès +2 % faisait encore mieux sur l'ensemble (+0,054 %) mais coupe les très gros trades : non retenu, à comparer plus tard.
+- **Mesure (aucun effet)** : pour chaque trade du mode tendance, `trend_obs` enregistre le gain à 1, 2, 4, 8, 12 et 24 h (`g1h`…`g24h`), le pic et son heure (`pk`, `pk_min`), le creux et son heure (`cr`, `cr_min`). Permet de rejouer 50 % / 65 % / 80 % et les armements +1 % / +1,5 % / +2 % sur les vrais trades.
+- **Onglet « TEST EN COURS »** : nouveau test « Auto zone — mode tendance : verrou à 80 % dès +4 % » (depuis v4.628, cible 40). Le test « mode tendance (verrou à +2 %) » est arrêté à la v4.628 pour ne pas mélanger les deux règles (comptage par vague).
+- Ce qui reste à juger : ≥ 40 trades en mode tendance (aujourd'hui 3 sous v4.620 + 3 en cours), dont ceux à pic ≥ 4 % (rares : 3 sur 559 trades Auto zone).
+
+Tests : py_compile OK ; simulation de `_manage` (short, pic 4,5 %) : stop à 98,0 sans règle, 96,8 à +4 % avec 80 %, 96,4 à +4,5 % ; réglage à 0 → ancien comportement ; `trend_obs` enregistré.
+
+Fichiers : `manual_trading.py`, `zone_orders.py`, `bot_engine.py` (BOT_VERSION 4.628), `api.py`, `index_src.html` / `index.html` (UI 4.628), `README.md`.
