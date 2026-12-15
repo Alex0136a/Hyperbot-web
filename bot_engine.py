@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.631"
+BOT_VERSION = "4.632"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -12305,20 +12305,37 @@ class BotEngine:
                 fb = None if fv is None else ("pour" if fv > 0.2 else ("contre" if fv < -0.2 else "neutre"))
                 h1l, m5l = lab(c1h), lab(c5)
                 etat = self._trendf_etat(d1, h4, h1l, m5l)
+                # v4.632 — Ichimoku H1 et M15 (MESURE SEULE) : position du prix / nuage, Tenkan-Kijun, prix / Kijun, chacun « pour » ou « contre » le trade
+                ich = {}
+                for _tf, _key, _cnt in (("1h", "h1", 230), ("15m", "m15", 120)):
+                    try:
+                        _f = mtf.ichimoku_features(self._mtf_candles(tk, _tf, _cnt) or [], price)
+                        if _f:
+                            _lab = lambda v, z="dedans": None if v is None else ("pour" if v * sgn > 0 else ("contre" if v * sgn < 0 else z))
+                            ich[_key] = {"nu": _lab(_f.get("nuage_pos")), "tk": _lab(_f.get("tk_pct"), "egal"), "kj": _lab(_f.get("p_kijun_pct"), "egal"),
+                                         "kp": _lab(_f.get("kijun_pente_pct"), "egal"), "tkb": _f.get("tk_barres"), "nud": _f.get("nuage_dist_pct"), "kjd": _f.get("p_kijun_pct")}
+                    except Exception:
+                        pass
                 gain = round(sgn * (price - entry) / entry * 100, 3)
                 pk = round(float(item.get("peak_pct") or 0), 3)
                 el = round((now - float(item.get("opened_at") or now)) / 60, 1)
                 ob = item.setdefault("trend_obs", {})
                 for k, ok in (("c3", c3), ("c34", c34), ("h1", h1l == "contre"), ("m5", m5l == "contre"), ("h4", h4 == "contre"), ("d1", d1 == "contre"),
                               ("flux", fb == "contre"), ("c3h1", bool(c3) and h1l == "contre"), ("c3h1m5", bool(c3) and h1l == "contre" and m5l == "contre"),
-                              ("probable", etat == "probable"), ("confirme", etat == "confirme")):
+                              ("probable", etat == "probable"), ("confirme", etat == "confirme"),
+                              ("ih_kij", (ich.get("h1") or {}).get("kj") == "contre"), ("ih_nuage", (ich.get("h1") or {}).get("nu") in ("dedans", "contre")),
+                              ("ih_tk", (ich.get("h1") or {}).get("tk") == "contre"), ("im_kij", (ich.get("m15") or {}).get("kj") == "contre"),
+                              ("im_nuage", (ich.get("m15") or {}).get("nu") in ("dedans", "contre")), ("im_tk", (ich.get("m15") or {}).get("tk") == "contre"),
+                              ("c3_ih_kij", bool(c3) and (ich.get("h1") or {}).get("kj") == "contre")):
                     if ok and f"sig_{k}_g" not in ob:
                         ob[f"sig_{k}_g"], ob[f"sig_{k}_pk"], ob[f"sig_{k}_min"] = gain, pk, el
-                st = (seq, h1l, m5l, h4, d1, fb, etat)
+                if ich and "ich0" not in ob:
+                    ob["ich0"] = {k_: {a_: b_ for a_, b_ in v_.items() if a_ in ("nu", "tk", "kj", "tkb")} for k_, v_ in ich.items()}      # etat Ichimoku a l ouverture (1re observation)
+                st = (seq, h1l, m5l, h4, d1, fb, etat, (ich.get("h1") or {}).get("nu"), (ich.get("h1") or {}).get("kj"), (ich.get("h1") or {}).get("tk"))
                 ev = ob.setdefault("ev", [])
                 last = ev[-1] if ev else None
                 if last is None or tuple(last.get("k", ())) != st or now - last["t"] >= 900:
-                    ev.append({"t": int(now), "min": el, "g": gain, "pk": pk, "seq": seq, "h1": h1l, "m5": m5l, "h4": h4, "d1": d1, "fl": fb, "fv": fv, "et": etat, "k": list(st)})
+                    ev.append({"t": int(now), "min": el, "g": gain, "pk": pk, "seq": seq, "h1": h1l, "m5": m5l, "h4": h4, "d1": d1, "fl": fb, "fv": fv, "et": etat, "ih": ich.get("h1"), "im": ich.get("m15"), "k": list(st)})
                     if len(ev) > 90:
                         del ev[1:25]
             except Exception:

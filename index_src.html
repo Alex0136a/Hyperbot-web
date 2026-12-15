@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.631";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.632";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1275,6 +1275,24 @@ function ScalpPanel({ token }) {
   const [cdlTf, setCdlTf] = useState("1h");
   const [cdlDays, setCdlDays] = useState(60);
   const [cdlBusy, setCdlBusy] = useState(false);
+  const [ichi, setIchi] = useState(null);
+  const [ichiBusy, setIchiBusy] = useState(false);
+  const loadIchi = async () => {      // v4.632 : Ichimoku par actif (PAXG inclus), lecture seule
+    setIchiBusy(true);
+    try { setIchi(await apiCall("/api/ichimoku/etat","GET",null,token)); } catch(e) { alert(e.message); }
+    setIchiBusy(false);
+  };
+  const dlIchi = () => {
+    if (!ichi) return;
+    const f = v => (v===null||v===undefined) ? "" : String(v).replace(".",",");
+    const K = ["lecture","nuage_pos","nuage_dist_pct","nuage_epais_pct","nuage_couleur","nuage_proj_pos","nuage_proj_couleur","tk_pct","tk_barres","p_tenkan_pct","p_kijun_pct","kijun_pente_pct","chikou_pct"];
+    const head = ["actif","prix","haussier_n","baissier_n"];
+    (ichi.tfs||[]).forEach(t => K.forEach(k => head.push(t+"_"+k)));
+    const rows = (ichi.assets||[]).map(a => [a.actif,a.prix,a.haussier_n,a.baissier_n].concat((ichi.tfs||[]).flatMap(t => K.map(k => (a[t]||{})[k]))).map(f).join(";"));
+    const blob = new Blob(["\uFEFF" + [head.join(";"), ...rows].join("\r\n")], {type:"text/csv;charset=utf-8;"});
+    const u = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = u; a.download = "ichimoku_par_actif.csv"; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u);
+  };
   const dlCandles = async () => {      // v4.597 : export de bougies (lecture seule) pour rejouer les signaux avec l'ordre exact des mouvements
     setCdlBusy(true);
     try {
@@ -1541,6 +1559,24 @@ function ScalpPanel({ token }) {
               <input type="number" min="1" max="400" value={cdlDays} onChange={e=>setCdlDays(e.target.value)} style={{width:64,background:"#0f172a",color:"#e2e8f0",border:"1px solid #334155",borderRadius:4,padding:"4px 6px",fontSize:11}} /> <span>jours</span>
               <button style={MT.btn("#60a5fa")} disabled={cdlBusy} onClick={dlCandles}>{cdlBusy ? "Téléchargement…" : "⬇ CSV bougies"}</button>
             </div>
+          </div>
+          <div style={{fontSize:11,color:"#cbd5e1",marginBottom:12,lineHeight:1.5}}>
+            <div style={{...MT.title}}>ICHIMOKU PAR ACTIF (LECTURE SEULE, AUCUN ORDRE) — PAXG (OR) INCLUS</div>
+            <div style={{color:"#64748b"}}>Ichimoku 9 / 26 / 52 construit sur les bougies clôturées M15, H1, H4 et D1 de chaque actif. Haussier = prix au-dessus du nuage, Tenkan au-dessus de la Kijun et prix au-dessus de la Kijun ; baissier = l'inverse ; « nuage » = prix dans le nuage ; mixte = signaux contradictoires. Mesure seulement : aucune règle du bot n'en dépend.</div>
+            <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginTop:4}}>
+              <button style={MT.btn("#a78bfa")} disabled={ichiBusy} onClick={loadIchi}>{ichiBusy ? "Calcul…" : (ichi ? "↻ Actualiser" : "Calculer")}</button>
+              {ichi && <button style={MT.btn("#60a5fa")} onClick={dlIchi}>⬇ CSV Ichimoku</button>}
+              {ichi && <span style={{color:"#64748b"}}>{new Date(ichi.ts).toLocaleString("fr-FR",{timeZone:"America/Marigot"})}</span>}
+            </div>
+            {ichi && <div style={{overflowX:"auto",marginTop:6}}><table style={{borderCollapse:"collapse",fontSize:10.5}}><thead><tr style={{color:"#64748b"}}><td style={{padding:"2px 8px"}}>Actif</td><td style={{padding:"2px 8px"}}>Prix</td>{(ichi.tfs||[]).map(t=><td key={t} style={{padding:"2px 8px"}}>{t.toUpperCase()}</td>)}<td style={{padding:"2px 8px"}}>Accord</td></tr></thead><tbody>
+              {(ichi.assets||[]).map(a=><tr key={a.actif} style={{borderTop:"1px solid #1e293b"}}>
+                <td style={{padding:"2px 8px",fontWeight:700,color:a.actif==="PAXG"?"#fbbf24":"#e2e8f0"}}>{a.actif}</td>
+                <td style={{padding:"2px 8px"}}>{a.prix||"—"}</td>
+                {(ichi.tfs||[]).map(t=>{ const x=a[t]; const l=x&&x.lecture; const c=l==="haussier"?"#4ade80":l==="baissier"?"#f87171":l==="dans_nuage"?"#fbbf24":"#94a3b8"; return <td key={t} style={{padding:"2px 8px",color:c}} title={x?`nuage ${x.nuage_pos} (dist ${x.nuage_dist_pct} %, épais ${x.nuage_epais_pct} %) · T-K ${x.tk_pct} % (croisé il y a ${x.tk_barres??">20"} bougies) · prix-Kijun ${x.p_kijun_pct} %`:""}>{x ? (l==="dans_nuage"?"nuage":l||"—") : "—"}</td>; })}
+                <td style={{padding:"2px 8px",color:"#cbd5e1"}}>{a.haussier_n>0?`${a.haussier_n}/4 haussier`:a.baissier_n>0?`${a.baissier_n}/4 baissier`:"—"}</td>
+              </tr>)}
+            </tbody></table></div>}
+            {ichi && Object.keys(ichi.errors||{}).length>0 && <div style={{color:"#f87171"}}>Sans données : {Object.entries(ichi.errors).map(([k,v])=>k+" ("+v+")").join(", ")}</div>}
           </div>
           {S.be_post && S.be_post.total_be>0 && <div style={{fontSize:11,color:"#cbd5e1",marginBottom:12,lineHeight:1.5}}>
             <div style={{...MT.title}}>STOP DE RENTABILITÉ : QUE SE PASSE-T-IL APRÈS LA SORTIE ?</div>

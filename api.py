@@ -2753,7 +2753,7 @@ def _tests_registry():
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and (_iso_ts(h.get("opened_at")) or 0) >= t630,
          "hyp": "Un retournement progressif (3 clôtures H1 contre + H1 sous l'EMA20, confirmé ou non par M5, H4, Daily et le flux) permet de sortir d'un trade qui a gagné avant le stop de −2 %, avec un meilleur résultat que d'attendre.",
          "ref": "Rejeu H1 200 j (4 actifs, 513 entrées simulées) : ce signal arrive sur 19 % des trades à pic ≥ 1 % ; 26 % de ceux-ci vont jusqu'à −2 % ; sortir au signal gagne ≈ +0,02 point par trade (instable entre les deux moitiés). Seuil de rentabilité estimé ≈ 40 % de continuation.",
-         "juge": "≥ 40 trades du mode tendance : pour chaque signal (colonnes trend_obs.sig_*_g / _pk / _min et trend_obs.ev), comparer le gain au premier passage du signal avec le résultat final réel ; part des trades signalés qui vont au stop ; M5 et flux, impossibles à rejouer sur l'historique, sont mesurés ici pour la première fois.", "extras": ["trend_obs", "trend_mode"]},
+         "juge": "≥ 40 trades du mode tendance : pour chaque signal (colonnes trend_obs.sig_*_g / _pk / _min et trend_obs.ev), comparer le gain au premier passage du signal avec le résultat final réel ; part des trades signalés qui vont au stop ; M5 et flux, impossibles à rejouer sur l'historique, sont mesurés ici pour la première fois. v4.632 : Ichimoku H1 / M15 ajouté (sig_ih_kij, sig_ih_nuage, sig_ih_tk, sig_im_*, sig_c3_ih_kij ; état à l'ouverture dans trend_obs.ich0) : à lire seulement parmi les trades ouverts depuis la v4.632.", "extras": ["trend_obs", "trend_mode"]},
         {"id": "autozone_entrees_manquees", "nom": "Auto zone — entrées non prises en tendance (cible : 14 jours d'observation)", "version": "v4.629", "depuis": t629, "cible": 14, "source": "zonemiss",
          "filtre": None, "unite": "jours",
          "hyp": "En tendance persistante (H1, H4, Daily alignés), les occasions perdues viennent surtout de l'absence de zone, pas du plafond d'ordres ni de l'actif déjà pris.",
@@ -3399,6 +3399,63 @@ def scalp_liq_events(email: str = Depends(require_user)):
 
 
 _CANDLE_MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
+
+
+_ICHI_TFS = (("15m", "m15", 120), ("1h", "h1", 230), ("4h", "h4", 230), ("1d", "d1", 120))
+
+
+@app.get("/api/ichimoku/etat")
+def ichimoku_etat(tickers: str = "", email: str = Depends(require_user)):
+    """v4.632 : ICHIMOKU PAR ACTIF (LECTURE SEULE, aucun ordre, aucune regle). Pour chaque actif (PAXG toujours inclus) et chaque unite M15 / H1 / H4 / D1 :
+    construit l Ichimoku 9 / 26 / 52 sur les bougies CLOTUREES Hyperliquid (aucune donnee future) : nuage actuel et projete, Tenkan-Kijun, Kijun, Chikou,
+    et la lecture synthetique (haussier / baissier / dans_nuage / mixte). tickers : liste separee par des virgules (30 au plus) ; vide = PAXG, BTC, puis les actifs suivis."""
+    import time as _t
+    import mtf_analysis as _mtf
+    if bot.info is None:
+        raise HTTPException(status_code=503, detail="Connexion Hyperliquid indisponible")
+    req = [x.strip() for x in (tickers or "").split(",") if x.strip()]
+    if not req:
+        req = ["PAXG", "BTC"] + sorted({be.ticker_from_slot_key(x) for x in bot.cfg.get("SYMBOLS", [])})
+    tk, seen = [], set()
+    for x in req:
+        x = x if ":" in x else x.upper()
+        if x not in seen:
+            seen.add(x)
+            tk.append(x)
+    if "PAXG" not in seen:
+        tk.insert(0, "PAXG")
+    tk = tk[:30]
+    now_ms = int(_t.time() * 1000)
+    out, errors = [], {}
+    for t in tk:
+        row = {"actif": t, "prix": (getattr(bot, "all_mids", None) or {}).get(t)}
+        px = None
+        try:
+            px = float(row["prix"]) if row["prix"] else None
+        except Exception:
+            px = None
+        n_ok = 0
+        for tf, key, cnt in _ICHI_TFS:
+            try:
+                step = _CANDLE_MS[tf]
+                end = (now_ms // step) * step                       # derniere bougie CLOTUREE seulement
+                raw = bot.info.post("/info", {"type": "candleSnapshot", "req": {"coin": t, "interval": tf, "startTime": int(end - (cnt + 2) * step), "endTime": now_ms}})
+                cs = [{"o": float(c["o"]), "h": float(c["h"]), "l": float(c["l"]), "c": float(c["c"])} for c in (raw or []) if int(c["t"]) < end][-cnt:]
+                f = _mtf.ichimoku_features(cs, px)
+                if f:
+                    f["lecture"] = (_mtf.ichimoku_lecture(f) or {}).get("lecture")
+                    row[key] = f
+                    n_ok += 1
+                _t.sleep(0.08)
+            except Exception as e:
+                errors.setdefault(t, f"{tf}: {type(e).__name__}")
+        if n_ok == 0:
+            errors.setdefault(t, "aucune bougie")
+        lec = [(row.get(k) or {}).get("lecture") for _, k, _ in _ICHI_TFS]
+        row["haussier_n"] = sum(1 for x in lec if x == "haussier")
+        row["baissier_n"] = sum(1 for x in lec if x == "baissier")
+        out.append(row)
+    return {"ts": now_ms, "tfs": [k for _, k, _ in _ICHI_TFS], "assets": out, "errors": errors, "version": be.BOT_VERSION}
 
 
 @app.get("/api/candles/export")

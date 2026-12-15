@@ -510,6 +510,33 @@ def ichimoku_features(candles, price=None, t_n=9, k_n=26, s_n=52, shift=26):
         return None
 
 
+def ichimoku_lecture(f):
+    """v4.632 — MESURE / AFFICHAGE SEUL : lecture synthetique d un resultat de ichimoku_features().
+    Trois signes : nuage (+1 prix au-dessus, 0 dedans, -1 dessous), Tenkan-Kijun (+1 / -1), prix par rapport a la Kijun (+1 / -1).
+    lecture : 'haussier' (les trois +1), 'baissier' (les trois -1), 'dans_nuage' (prix dans le nuage), sinon 'mixte'."""
+    if not f:
+        return None
+    try:
+        nu = f.get("nuage_pos")
+        tk = f.get("tk_pct")
+        kj = f.get("p_kijun_pct")
+        sg = lambda v: None if v is None else (1 if v > 0 else (-1 if v < 0 else 0))
+        t, k = sg(tk), sg(kj)
+        if nu is None or t is None or k is None:
+            lec = None
+        elif nu == 0:
+            lec = "dans_nuage"
+        elif nu == 1 and t == 1 and k == 1:
+            lec = "haussier"
+        elif nu == -1 and t == -1 and k == -1:
+            lec = "baissier"
+        else:
+            lec = "mixte"
+        return {"nuage": nu, "tk": t, "kijun": k, "lecture": lec}
+    except Exception:
+        return None
+
+
 def ichimoku_obs(fetch, ticker, price=None):
     """v4.581 — MESURE SEULE : Ichimoku en M5, M15 et H1 depuis le cache de bougies (aucune requete reseau).
     fetch(ticker, tf, count) renvoie les bougies cloturees ; la fonction ne declenche jamais de rechargement."""
