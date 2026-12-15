@@ -2738,6 +2738,7 @@ def _tests_registry():
     t628 = _loc_ts(2026, 12, 14, 21, 30)
     t629 = _loc_ts(2026, 12, 15, 0, 30)
     t630 = _loc_ts(2026, 12, 15, 10, 45)
+    t633 = _loc_ts(2026, 12, 15, 19, 30)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and t620 <= (_iso_ts(h.get("opened_at")) or 0) < t628,
@@ -2754,6 +2755,11 @@ def _tests_registry():
          "hyp": "Un retournement progressif (3 clôtures H1 contre + H1 sous l'EMA20, confirmé ou non par M5, H4, Daily et le flux) permet de sortir d'un trade qui a gagné avant le stop de −2 %, avec un meilleur résultat que d'attendre.",
          "ref": "Rejeu H1 200 j (4 actifs, 513 entrées simulées) : ce signal arrive sur 19 % des trades à pic ≥ 1 % ; 26 % de ceux-ci vont jusqu'à −2 % ; sortir au signal gagne ≈ +0,02 point par trade (instable entre les deux moitiés). Seuil de rentabilité estimé ≈ 40 % de continuation.",
          "juge": "≥ 40 trades du mode tendance : pour chaque signal (colonnes trend_obs.sig_*_g / _pk / _min et trend_obs.ev), comparer le gain au premier passage du signal avec le résultat final réel ; part des trades signalés qui vont au stop ; M5 et flux, impossibles à rejouer sur l'historique, sont mesurés ici pour la première fois. v4.632 : Ichimoku H1 / M15 ajouté (sig_ih_kij, sig_ih_nuage, sig_ih_tk, sig_im_*, sig_c3_ih_kij ; état à l'ouverture dans trend_obs.ich0) : à lire seulement parmi les trades ouverts depuis la v4.632.", "extras": ["trend_obs", "trend_mode"]},
+        {"id": "autozone_geometrie", "nom": "Auto zone — géométrie A / B / C : le rapport gain visé / stop sépare-t-il les trades ?", "version": "v4.633", "depuis": t633, "cible": 40, "source": "manual",
+         "filtre": lambda h: bool(h.get("zone_order")) and bool((h.get("zone_order") or {}).get("geo")) and (_iso_ts(h.get("opened_at")) or 0) >= t633,
+         "hyp": "Les trades dont la cible B (zone opposée) est au moins 2 fois plus loin que le stop A (R brut ≥ 2, entrée C proche de A : place de C ≤ 33 % du segment A–B) ont un meilleur résultat net que ceux à R brut < 2. Partition fixée à l'avance : R brut ≥ 2 contre < 2 ; seuil de place de C : 33 %.",
+         "ref": "Aucune mesure avant : la place avant la zone suivante et la largeur de zone n'étaient enregistrées sur aucun des 559 trades Auto zone. Repères : à R = 1 il faut > 50 % de gagnants (frais compris), à R = 2 environ 37 % ; référence historique 56 % de gagnants, net moyen −0,065 % par trade.",
+         "juge": "≥ 40 trades avec géométrie, longs et shorts séparés, par vague ; comparer net par trade, part de gagnants et part de stops entre R brut ≥ 2 et < 2 (colonnes geo_R_brut, geo_R, geo_pos_C_pct, geo_B_type ; le mode tendance impose son propre stop / objectif : lire geo_sl_final_pct / geo_tp_final_pct).", "extras": ["zone_order.", "trend_mode"]},
         {"id": "autozone_entrees_manquees", "nom": "Auto zone — entrées non prises en tendance (cible : 14 jours d'observation)", "version": "v4.629", "depuis": t629, "cible": 14, "source": "zonemiss",
          "filtre": None, "unite": "jours",
          "hyp": "En tendance persistante (H1, H4, Daily alignés), les occasions perdues viennent surtout de l'absence de zone, pas du plafond d'ordres ni de l'actif déjà pris.",

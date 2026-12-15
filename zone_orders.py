@@ -119,6 +119,21 @@ class ZoneOrders:
         return {"low": zn["low"], "high": zn["high"], "level": zn["high"] if kind == "base" else zn["low"], "visits": zn["touches"], "react_pct": max(react, 0),
                 "last_bars_ago": (n - 1 - last) if last is not None else n}
 
+    @staticmethod
+    def _geo(side, edge, sl_pct, tp_raw_pct, tp_pct, kind, zone_w_pct=None):
+        """v4.633 — MESURE SEULE : geometrie A / B / C du trade. C = entree (bord de zone), A = stop (invalidation), B = cible brute (zone opposee, ou 2 x le stop, ou extreme de la fenetre).
+        r_brut = (B - C) / (C - A) avant plafonnement ; r = apres plafonnement de l objectif ; pos_c_pct = place de C dans le segment A-B (0 = C colle a A, 100 = C colle a B)."""
+        try:
+            sg = 1 if side == "long" else -1
+            a = edge * (1 - sg * sl_pct / 100.0)
+            b = edge * (1 + sg * tp_raw_pct / 100.0)
+            tot = sl_pct + tp_raw_pct
+            return {"c": round(edge, 8), "a": round(a, 8), "b": round(b, 8), "b_kind": kind, "sl_pct": round(sl_pct, 3), "tp_brut_pct": round(tp_raw_pct, 3), "tp_pct": round(tp_pct, 3),
+                    "r_brut": round(tp_raw_pct / sl_pct, 2) if sl_pct > 0 else None, "r": round(tp_pct / sl_pct, 2) if sl_pct > 0 else None,
+                    "pos_c_pct": round(sl_pct / tot * 100, 1) if tot > 0 else None, "zone_w_pct": (round(zone_w_pct, 3) if zone_w_pct is not None else None)}
+        except Exception:
+            return None
+
     def plan_recent(self, side, v, c):
         """Pur : ordre sur le sommet (short) ou la base (long) de la fenetre recente, ou (None, raison)."""
         p, a, R = v["price"], v["atr15"], v["R"]
@@ -153,12 +168,14 @@ class ZoneOrders:
                 break
         if tp < c["ZONEORD_MIN_RR"] * sl:
             return None, f"gain visé trop faible ({tp:.2f} % pour un stop de {sl:.2f} %, {zt})"
+        tp_raw_ = tp
         tp = min(tp, c["ZONEORD_MAX_RR"] * sl)
+        geo = ZoneOrders._geo(side, edge, max(sl, 0.2), tp_raw_, tp, "fenetre", (z["high"] - z["low"]) / edge * 100)
         obs = {"visits": z["visits"], "react_pct": z["react_pct"], "last_min": z["last_bars_ago"] * 15, "range_atr": round(R / a, 1), "range_pct": round(R / p * 100, 2),
                "pos_pct": (round((p - v["win_lo"]) / R * 100) if R > 0 else None), "mom_pct": v.get("mom_pct"), "dist_atr": round(dist / a, 2), "dist_pct_win": (round(dist / R * 100) if R > 0 else None),
                "rr": round(tp / max(sl, 0.2), 2), "sl_atr15": round(max(sl, 0.2) / (a / p * 100), 2), "atr15_pct": round(a / p * 100, 3),
                "trend_h1": (v["trend"] if v.get("trend_tf") == "H1" else None), "trend_d": v.get("trend_d"), "hours": v.get("hours")}
-        return {"edge": edge, "sl_pct": round(max(sl, 0.2), 3), "tp_pct": round(tp, 3), "zone": [z["low"], z["high"]], "dist_atr": round(dist / a, 2), "recent": True, "txt": zt, "obs": obs}, None
+        return {"edge": edge, "sl_pct": round(max(sl, 0.2), 3), "tp_pct": round(tp, 3), "zone": [z["low"], z["high"]], "dist_atr": round(dist / a, 2), "recent": True, "txt": zt, "obs": obs, "geo": geo}, None
 
     def contradiction_recent(self, item, v):
         zo = item.get("zone_order") or {}
@@ -305,17 +322,22 @@ class ZoneOrders:
         if sl > c["ZONEORD_SL_MAX_PCT"]:
             return None, f"stop trop large ({sl:.1f} %, maximum {c['ZONEORD_SL_MAX_PCT']:g} %) pour {zt}, ATR Daily {a / edge * 100:.1f} % du prix"
         buf = c["ZONEORD_TP_BUFFER_PCT"] / 100.0
+        kind_ = "zone"
         if opp is not None:
             tpx = opp["low"] * (1 - buf) if side == "long" else opp["high"] * (1 + buf)
             tp = abs(tpx - edge) / edge * 100
         else:
             tp = 2 * sl
+            kind_ = "2xstop"
         if (side == "long" and opp is not None and opp["low"] <= edge) or (side == "short" and opp is not None and opp["high"] >= edge):
             tp = 2 * sl
+            kind_ = "2xstop"
         if tp < c["ZONEORD_MIN_RR"] * sl:
             return None, f"gain visé trop faible ({tp:.2f} % pour un stop de {sl:.2f} %, {zt})"
+        tp_raw_ = tp
         tp = min(tp, c["ZONEORD_MAX_RR"] * sl)          # objectif plafonne : la zone opposee peut etre tres loin ; ensuite le suiveur laisse courir
-        return {"edge": edge, "sl_pct": round(max(sl, 0.2), 3), "tp_pct": round(tp, 3), "zone": [z["low"], z["high"]], "dist_atr": round(dist, 2)}, None
+        return {"edge": edge, "sl_pct": round(max(sl, 0.2), 3), "tp_pct": round(tp, 3), "zone": [z["low"], z["high"]], "dist_atr": round(dist, 2),
+                "geo": ZoneOrders._geo(side, edge, max(sl, 0.2), tp_raw_, tp, kind_, (z["high"] - z["low"]) / edge * 100)}, None
 
     def trend_aligned(self, t, side):
         """v4.613 : vrai si H1, H4 et Daily sont toutes dans le sens de l'ordre (derniere cloture du bon cote de sa moyenne exponentielle : 20 en H1 et H4, 5 en Daily).
@@ -726,7 +748,7 @@ class ZoneOrders:
                 res = self.manual.submit(params)
                 it = self.manual.items.get(res.get("id")) if isinstance(res, dict) else None
                 if it is not None:
-                    it["zone_order"] = {"zone": pl["zone"], "trend": v["trend"], "created": time.time(), "dist_atr": pl["dist_atr"], "recent": bool(pl.get("recent")), "obs": pl.get("obs"), "h4_create": self.h4_info(t, v["price"], cache_only=False), "flow_create": fl0}
+                    it["zone_order"] = {"zone": pl["zone"], "trend": v["trend"], "created": time.time(), "dist_atr": pl["dist_atr"], "recent": bool(pl.get("recent")), "obs": pl.get("obs"), "geo": pl.get("geo"), "sl_final": pl["sl_pct"], "tp_final": pl["tp_pct"], "h4_create": self.h4_info(t, v["price"], cache_only=False), "flow_create": fl0}
                     if pl.get("recent"):
                         it["reasons"] = [f"🎯 Ordre sur {'base' if up else 'sommet'} récent (programmé par le bot) : {pl['txt']} ; fenêtre {v['hours']:g} h en bougies 15 min, tendance {v.get('trend_tf', 'Daily')} {v['trend']}. "
                                          f"Se déclenche sur {'un rebond' if up else 'un recul'} de {c['ZONEORD_CONFIRM_PCT']:g} % après retour au niveau ; annulé si le niveau est dépassé / cassé, si la tendance se retourne, "
