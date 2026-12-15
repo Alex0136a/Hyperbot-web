@@ -3398,22 +3398,24 @@ def scalp_liq_events(email: str = Depends(require_user)):
     return {"events": bot.manual.scalp.liq_events(), "summary": bot.manual.scalp.liq_summary()}
 
 
-_CANDLE_MS = {"5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
+_CANDLE_MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 
 
 @app.get("/api/candles/export")
 def candles_export(tickers: str, tf: str = "1h", days: int = 30, email: str = Depends(require_user)):
     """v4.597 : EXPORT DE BOUGIES EN LECTURE SEULE (aucun ordre, aucune regle) pour rejouer les signaux avec l ordre exact des mouvements.
-    tickers : liste separee par des virgules (12 au plus) ; tf : 5m / 15m / 1h / 4h / 1d ; days : 1 a 400. Bougies cloturees uniquement. 120 000 lignes au plus."""
+    tickers : liste separee par des virgules (12 au plus) ; tf : 1m (3 jours au plus, limite Hyperliquid) / 5m / 15m / 1h / 4h / 1d ; days : 1 a 400. Bougies cloturees uniquement. 120 000 lignes au plus."""
     import time as _t
     if bot.info is None:
         raise HTTPException(status_code=503, detail="Connexion Hyperliquid indisponible")
     if tf not in _CANDLE_MS:
-        raise HTTPException(status_code=400, detail="tf : 5m, 15m, 1h, 4h ou 1d")
+        raise HTTPException(status_code=400, detail="tf : 1m, 5m, 15m, 1h, 4h ou 1d")
     tk = [x.strip().upper() for x in (tickers or "").split(",") if x.strip()][:12]
     if not tk:
         raise HTTPException(status_code=400, detail="Aucun actif")
     days = max(1, min(int(days), 400))
+    if tf == "1m":
+        days = min(days, 3)          # v4.631 : Hyperliquid ne garde qu'environ les 5 000 dernieres bougies d'une minute (≈ 3,4 jours)
     step = _CANDLE_MS[tf]
     now_ms = int(_t.time() * 1000)
     end_all = (now_ms // step) * step                 # derniere bougie CLOTUREE : on exclut la bougie en cours

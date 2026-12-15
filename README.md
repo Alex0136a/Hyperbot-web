@@ -2508,3 +2508,10 @@ Idée de Mathieu : un retournement progressif, établi sur 3 à 4 bougies H1 et 
 Tests : py_compile OK ; simulation de `_zoneord_trend_observe` (short, bougies montantes) : séquence `----`, signaux enregistrés une seule fois avec gain / pic / minute.
 
 Fichiers : `bot_engine.py` (BOT_VERSION 4.630), `api.py`, `index_src.html` / `index.html` (UI 4.630), `README.md` ; cumul v4.628–v4.629 : `manual_trading.py`, `zone_orders.py`, `db.py`.
+
+## v4.631 — Export de bougies : ajout du M1 (lecture seule)
+
+Besoin : étudier un scalp de 1 à 2 minutes (BTC et or) ; les bougies M1 n'étaient ni enregistrées ni exportables.
+- L'export « ⬇ CSV bougies » (onglet qui l'héberge depuis v4.597) propose maintenant l'unité **1m**. Hyperliquid ne conserve qu'environ les 5 000 dernières bougies d'une minute : l'export est limité à **3 jours** (≈ 4 300 bougies par actif). Pour l'or, saisir `PAXG` dans la liste des actifs (ex. `BTC,PAXG`).
+- Lecture seule : aucun ordre, aucune règle modifiée. Rien n'est enregistré par le bot (un enregistrement continu sur plusieurs semaines pourra venir ensuite si le premier aperçu le justifie).
+- Fichiers : `api.py`, `bot_engine.py` (BOT_VERSION 4.631), `index_src.html` / `index.html` (UI 4.631), `README.md`.

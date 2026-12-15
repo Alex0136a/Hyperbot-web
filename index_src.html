@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.630";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.631";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1537,7 +1537,7 @@ function ScalpPanel({ token }) {
             <div style={{color:"#64748b"}}>Bougies clôturées Hyperliquid, pour rejouer les signaux avec l'ordre exact des mouvements. 12 actifs au plus, 120 000 lignes au plus ; 1 h : jusqu'à environ 200 jours.</div>
             <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginTop:4}}>
               <input value={cdlTk} onChange={e=>setCdlTk(e.target.value)} style={{flex:"1 1 260px",background:"#0f172a",color:"#e2e8f0",border:"1px solid #334155",borderRadius:4,padding:"4px 6px",fontSize:11}} />
-              <select value={cdlTf} onChange={e=>setCdlTf(e.target.value)} style={{background:"#0f172a",color:"#e2e8f0",border:"1px solid #334155",borderRadius:4,padding:"4px 6px",fontSize:11}}>{["5m","15m","1h","4h","1d"].map(x=><option key={x} value={x}>{x}</option>)}</select>
+              <select value={cdlTf} onChange={e=>setCdlTf(e.target.value)} style={{background:"#0f172a",color:"#e2e8f0",border:"1px solid #334155",borderRadius:4,padding:"4px 6px",fontSize:11}}>{["1m","5m","15m","1h","4h","1d"].map(x=><option key={x} value={x}>{x}</option>)}</select>
               <input type="number" min="1" max="400" value={cdlDays} onChange={e=>setCdlDays(e.target.value)} style={{width:64,background:"#0f172a",color:"#e2e8f0",border:"1px solid #334155",borderRadius:4,padding:"4px 6px",fontSize:11}} /> <span>jours</span>
               <button style={MT.btn("#60a5fa")} disabled={cdlBusy} onClick={dlCandles}>{cdlBusy ? "Téléchargement…" : "⬇ CSV bougies"}</button>
             </div>
