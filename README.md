@@ -2496,3 +2496,15 @@ Question : en tendance persistante et corrélée, le bot laisse-t-il passer des 
 Tests : py_compile OK ; classement des messages, agrégation et cumul sur 2 écritures (base temporaire) ; résumé et lignes du test sur données simulées.
 
 Fichiers : `db.py`, `zone_orders.py`, `bot_engine.py` (BOT_VERSION 4.629), `api.py`, `index_src.html` / `index.html` (UI 4.629), `README.md`.
+
+## v4.630 — Auto zone, mode tendance : mesure du retournement (MESURE SEULE, aucune règle modifiée)
+
+Idée de Mathieu : un retournement progressif, établi sur 3 à 4 bougies H1 et confirmé par H1, H4 et M5 (Daily vérifié), devrait permettre de sortir d'un trade qui a gagné avant le stop de −2 %. Rejeu H1 (200 j, BTC, ETH, TAO, SUI, 513 entrées simulées) : le signal « 3 clôtures H1 contre + H1 sous l'EMA20 » arrive sur 19 % des trades à pic ≥ 1 % ; 26 % de ceux-ci vont jusqu'à −2 % ; sortir au signal gagne ≈ +0,02 point par trade, instable entre les deux moitiés ; la confirmation H4 / Daily arrive trop tard (4 sorties sur 513) ; M5 et flux ne sont pas rejouables (pas d'historique). D'où cette mesure sur les vrais trades.
+- Toutes les 30 s (cycle Tendance, hors flux WebSocket), pour chaque trade Auto zone ouvert en mode tendance, on enregistre dans `trend_obs.ev` (au changement d'état ou toutes les 15 min) : gain et pic du moment, séquence des 4 dernières clôtures H1 (`-` = contre le trade), H1 et M5 contre l'EMA20, H4, Daily, flux, état de synthèse (sain / repli / étendu / probable / confirmé).
+- Premier passage de chaque signal : `trend_obs.sig_<signal>_g / _pk / _min` (gain, pic et minute depuis l'ouverture). Signaux : `c3` (3 clôtures H1 contre), `c34` (3 sur 4), `h1`, `m5`, `h4`, `d1`, `flux`, `c3h1` (3 contre + H1 sous l'EMA20), `c3h1m5`, `probable`, `confirme`.
+- Aucune décision n'en dépend ; toute erreur est ignorée. Les colonnes `trend_obs.*` sont dans l'historique manuel et dans le CSV de l'onglet « TEST EN COURS ».
+- Nouveau test « Auto zone — mode tendance : reconnaître le retournement avant le stop de −2 % » (depuis v4.630, cible 40 trades), avec hypothèse, référence et jugement.
+
+Tests : py_compile OK ; simulation de `_zoneord_trend_observe` (short, bougies montantes) : séquence `----`, signaux enregistrés une seule fois avec gain / pic / minute.
+
+Fichiers : `bot_engine.py` (BOT_VERSION 4.630), `api.py`, `index_src.html` / `index.html` (UI 4.630), `README.md` ; cumul v4.628–v4.629 : `manual_trading.py`, `zone_orders.py`, `db.py`.

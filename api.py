@@ -2737,6 +2737,7 @@ def _tests_registry():
     t620, t619, t_prot, t_obs, t627 = _loc_ts(2026, 12, 10, 12), _loc_ts(2026, 12, 10, 0), _loc_ts(2026, 12, 10, 20, 30), _loc_ts(2026, 12, 12, 16), _loc_ts(2026, 12, 13, 12)
     t628 = _loc_ts(2026, 12, 14, 21, 30)
     t629 = _loc_ts(2026, 12, 15, 0, 30)
+    t630 = _loc_ts(2026, 12, 15, 10, 45)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and t620 <= (_iso_ts(h.get("opened_at")) or 0) < t628,
@@ -2748,6 +2749,11 @@ def _tests_registry():
          "hyp": "Une fois le pic de prix à +4 %, garantir 80 % du pic (au lieu de 50 %) améliore le résultat des trades du mode tendance.",
          "ref": "Rejeu H1 200 j (513 entrées simulées) : 50 % seul −0,075 %/trade ; 80 % dès +4 % −0,004 % ; 67 trades à pic ≥ 4 % : +3,47 → +4,02 %. Exploratoire.",
          "juge": "Au plus tôt à ≥ 40 trades du mode tendance, dont ceux à pic ≥ 4 % (rares) : comparer avec le rejeu du verrou à 50 % sur les mêmes trades (colonnes trend_obs.pk / pk_min / cr).", "extras": ["trend_mode", "trend_obs", "lock2"]},
+        {"id": "autozone_retournement", "nom": "Auto zone — mode tendance : reconnaître le retournement avant le stop de −2 %", "version": "v4.630", "depuis": t630, "cible": 40, "source": "manual",
+         "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and (_iso_ts(h.get("opened_at")) or 0) >= t630,
+         "hyp": "Un retournement progressif (3 clôtures H1 contre + H1 sous l'EMA20, confirmé ou non par M5, H4, Daily et le flux) permet de sortir d'un trade qui a gagné avant le stop de −2 %, avec un meilleur résultat que d'attendre.",
+         "ref": "Rejeu H1 200 j (4 actifs, 513 entrées simulées) : ce signal arrive sur 19 % des trades à pic ≥ 1 % ; 26 % de ceux-ci vont jusqu'à −2 % ; sortir au signal gagne ≈ +0,02 point par trade (instable entre les deux moitiés). Seuil de rentabilité estimé ≈ 40 % de continuation.",
+         "juge": "≥ 40 trades du mode tendance : pour chaque signal (colonnes trend_obs.sig_*_g / _pk / _min et trend_obs.ev), comparer le gain au premier passage du signal avec le résultat final réel ; part des trades signalés qui vont au stop ; M5 et flux, impossibles à rejouer sur l'historique, sont mesurés ici pour la première fois.", "extras": ["trend_obs", "trend_mode"]},
         {"id": "autozone_entrees_manquees", "nom": "Auto zone — entrées non prises en tendance (cible : 14 jours d'observation)", "version": "v4.629", "depuis": t629, "cible": 14, "source": "zonemiss",
          "filtre": None, "unite": "jours",
          "hyp": "En tendance persistante (H1, H4, Daily alignés), les occasions perdues viennent surtout de l'absence de zone, pas du plafond d'ordres ni de l'actif déjà pris.",

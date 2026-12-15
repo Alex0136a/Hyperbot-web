@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.629"
+BOT_VERSION = "4.630"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -12250,6 +12250,80 @@ class BotEngine:
             if len(obs) > 80:
                 del obs[1:20]
 
+    def _zoneord_trend_observe(self):
+        """v4.630 — MESURE SEULE (aucune decision n en depend) : pour chaque trade Auto zone en mode tendance, enregistre le contexte (sequence des 4 dernieres
+        clotures H1 contre / pour, H1 et M5 contre l EMA20, H4, Daily, flux) avec le gain et le pic du moment, et le PREMIER passage de chaque signal de retournement
+        (sig_*_g / _pk / _min) : permet de juger plus tard si « 3 clotures H1 contre + H1 sous l EMA20 » (ou M5 / H4 / Daily) annonce la fin du trade avant le stop de -2 %.
+        Appele hors flux WebSocket (cycle de 30 s). Toute erreur est ignoree."""
+        mg = getattr(self, "manual", None)
+        if mg is None:
+            return
+        now = time.time()
+        for item in list(mg.items.values()):
+            try:
+                if not (item.get("zone_order") and item.get("trend_mode") and item.get("status") == "open"):
+                    continue
+                tk, side = item.get("ticker"), item.get("direction")
+                entry = float(item.get("entry_price") or 0)
+                price = float((self.all_mids or {}).get(tk) or 0)
+                if not tk or side not in ("long", "short") or entry <= 0 or price <= 0:
+                    continue
+                sgn = 1 if side == "long" else -1
+                def lab(c, n=20):
+                    if not c or len(c) < n + 2:
+                        return None
+                    cl_ = [x["c"] for x in c]
+                    e_ = mtf.ema(cl_, n)
+                    return None if e_ is None else ("pour" if (cl_[-1] - e_) * sgn > 0 else "contre")
+                c1h = self._mtf_candles(tk, "1h", 60)
+                c5 = self._mtf_candles(tk, "5m", 60)
+                seq, c3, c34 = None, None, None
+                if c1h and len(c1h) >= 6:
+                    cl = [x["c"] for x in c1h[-5:]]
+                    ag = [((cl[j] - cl[j - 1]) * sgn < 0) for j in range(1, 5)]
+                    seq = "".join("-" if a else "+" for a in ag)            # '-' = cloture H1 contre le trade (4 dernieres)
+                    c3 = all(ag[1:])
+                    c34 = sum(ag) >= 3 and ag[-1]
+                want = trf.want_trend(side)
+                try:
+                    c4 = self._mtf_candles(tk, "4h", 260)
+                    t4 = mtf.trend(c4)[0] if c4 and len(c4) >= 60 else None
+                except Exception:
+                    t4 = None
+                h4 = None if t4 is None else ("pour" if t4 == want else ("contre" if t4 in ("haussiere", "baissiere") else "neutre"))
+                try:
+                    c1d = self._mtf_candles(tk, "1d", 230)
+                    t1 = mtf.trend(c1d)[0] if c1d and len(c1d) >= 60 else None
+                except Exception:
+                    t1 = None
+                d1 = None if t1 is None else ("pour" if t1 == want else ("contre" if t1 in ("haussiere", "baissiere") else "neutre"))
+                try:
+                    fl = self._compute_trade_flow_pressure(tk, price)
+                except Exception:
+                    fl = None
+                fv = None if fl is None else round(fl * sgn, 2)
+                fb = None if fv is None else ("pour" if fv > 0.2 else ("contre" if fv < -0.2 else "neutre"))
+                h1l, m5l = lab(c1h), lab(c5)
+                etat = self._trendf_etat(d1, h4, h1l, m5l)
+                gain = round(sgn * (price - entry) / entry * 100, 3)
+                pk = round(float(item.get("peak_pct") or 0), 3)
+                el = round((now - float(item.get("opened_at") or now)) / 60, 1)
+                ob = item.setdefault("trend_obs", {})
+                for k, ok in (("c3", c3), ("c34", c34), ("h1", h1l == "contre"), ("m5", m5l == "contre"), ("h4", h4 == "contre"), ("d1", d1 == "contre"),
+                              ("flux", fb == "contre"), ("c3h1", bool(c3) and h1l == "contre"), ("c3h1m5", bool(c3) and h1l == "contre" and m5l == "contre"),
+                              ("probable", etat == "probable"), ("confirme", etat == "confirme")):
+                    if ok and f"sig_{k}_g" not in ob:
+                        ob[f"sig_{k}_g"], ob[f"sig_{k}_pk"], ob[f"sig_{k}_min"] = gain, pk, el
+                st = (seq, h1l, m5l, h4, d1, fb, etat)
+                ev = ob.setdefault("ev", [])
+                last = ev[-1] if ev else None
+                if last is None or tuple(last.get("k", ())) != st or now - last["t"] >= 900:
+                    ev.append({"t": int(now), "min": el, "g": gain, "pk": pk, "seq": seq, "h1": h1l, "m5": m5l, "h4": h4, "d1": d1, "fl": fb, "fv": fv, "et": etat, "k": list(st)})
+                    if len(ev) > 90:
+                        del ev[1:25]
+            except Exception:
+                continue
+
     def _trendf_obs_summary(self, tf):
         """Gain et pic au PREMIER passage de chaque signal du cote 'contre' le trade (H1, M5, flux, H4)."""
         obs = tf.get("obs") or []
@@ -12295,6 +12369,10 @@ class BotEngine:
             self._modules_checked = True
             self._check_modules()
         self._trendf_prefetch_open()          # meme si le mode vient d etre eteint : les positions ouvertes restent gerees
+        try:
+            self._zoneord_trend_observe()     # v4.630 : mesure seule (Auto zone, mode tendance)
+        except Exception as _e:
+            print(f"[AUTO ZONE] mesure du retournement ignoree : {type(_e).__name__}: {_e}")
         if not cfg.get("TRENDF_ENABLED", 0):
             return
         enabled_open = self.trading_enabled and cfg.get("STRATEGY_TRADING_ENABLED", {}).get("trend_follow", True)
