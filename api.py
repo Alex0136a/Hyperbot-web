@@ -1304,6 +1304,8 @@ ADVANCED_SETTINGS = {
     "TRENDF_BE_ARM_PCT":        {"label": "Tendance - point d'equilibre : des que le gain maximal atteint N % du prix, le stop remonte au prix d'entree (0 = desactive)", "default": 3.0},
     "TRENDF_TRAIL_ARM_PCT":     {"label": "Tendance - suiveur serre : des que le gain maximal atteint N % du prix, le stop suit le meilleur prix de pres (0 = desactive)", "default": 8.0},
     "TRENDF_TRAIL_TOL_PCT":     {"label": "Tendance - suiveur serre : tolerance en % du prix d'entree sous le meilleur prix (ex. 1)", "default": 1.0},
+    "TRENDF_LOCK2_ARM_PCT":     {"label": "Tendance - verrou de pic (v4.634) : des que le gain maximal atteint N % du prix, le stop garde une part de ce gain (0 = desactive)", "default": 6.0},
+    "TRENDF_LOCK2_FRAC":        {"label": "Tendance - verrou de pic : part du gain maximal protegee (ex. 0.7 = 70 %)", "default": 0.7},
     # v4.353 — scalp Forex (sous-mode du Forex, PAPER uniquement)
     "FOREX_SCALP_ENABLED":         {"label": "Scalp Forex - active (1) ou eteint (0). PAPER uniquement ; le mode Forex n est pas modifie", "default": 0},
     "FOREX_SCALP_NOTIONAL_USD":    {"label": "Scalp Forex - notionnel par trade ($, paper)", "default": 30.0},
@@ -1686,6 +1688,10 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 5 et 100 %"
     if key in ("TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT") and not 0 <= value <= 50:
         return False, "entre 0 et 50 % (0 = desactive)"
+    if key == "TRENDF_LOCK2_ARM_PCT" and not (value == 0 or 1 <= value <= 50):
+        return False, "0 (desactive) ou entre 1 et 50 %"
+    if key == "TRENDF_LOCK2_FRAC" and not 0.1 <= value <= 0.95:
+        return False, "entre 0,1 et 0,95"
     if key == "TRENDF_TRAIL_TOL_PCT" and not 0.1 <= value <= 10:
         return False, "entre 0,1 et 10 %"
     if key == "TRENDF_RISK_PCT" and not 0.05 <= value <= 3:
@@ -2739,6 +2745,7 @@ def _tests_registry():
     t629 = _loc_ts(2026, 12, 15, 0, 30)
     t630 = _loc_ts(2026, 12, 15, 10, 45)
     t633 = _loc_ts(2026, 12, 15, 19, 30)
+    t634 = _loc_ts(2026, 12, 16, 18, 30)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and t620 <= (_iso_ts(h.get("opened_at")) or 0) < t628,
@@ -2787,6 +2794,10 @@ def _tests_registry():
          "filtre": None, "hyp": "Les protections gardent une partie des gains sans couper les tendances.",
          "ref": "Avant (44 trades, sans protection) : +5,39 $, 36 % de gagnants, gain moyen 1,24 $, perte moyenne 0,51 $. Les trades ouverts avant le 10/12 20:30 sont marqués « hérité ».",
          "juge": "≥ 40 trades ouverts après le dépôt, par sens et par vague.", "extras": []},
+        {"id": "tendance_verrou70", "nom": "Tendance — verrou de pic : 70 % du gain maximal gardés dès +6 % de pic", "version": "v4.634", "depuis": t634, "cible": 40, "source": "tendance",
+         "filtre": None, "hyp": "Dès +6 % de pic de prix, garder 70 % du pic protège les gains dans la zone 6 à 8 % (où le suiveur serré n'est pas armé) sans couper les tendances qui continuent. Choix de l'utilisateur ; non décidé par le rejeu.",
+         "ref": "Rejeu 32 trades Tendance (BTC, ETH, TAO, SUI, shorts, baisse de 7 semaines ; exploratoire) : 70 % dès 6 % = +0,14 point par trade, 1 seul trade concerné ; 70 % dès 5 % = −0,47 point (7 trades, 5 pires). Deux cas ETH observés en direct (pic 6,64 % et 6,29 %) avec 0,64 % puis 0,29 % de gain garanti.",
+         "juge": "≥ 40 trades ouverts après le dépôt, par sens et par vague ; compter les trades dont le pic dépasse 6 % (motif « verrou 70 % du pic »), le gain obtenu et le pic atteint ensuite (les trades coupés auraient-ils continué ?). Annulation : TRENDF_LOCK2_ARM_PCT = 0.", "extras": []},
         {"id": "tendance_obs", "nom": "Tendance — état D1/H4/H1/M5 et flux pendant le trade", "version": "v4.625 / v4.626", "depuis": t_obs, "cible": 40, "source": "events",
          "filtre": None, "hyp": "Un retournement H1, M5 ou flux (état « probable » ou « confirmé ») annonce la fin d'un rebond et permet une protection ciblée.",
          "ref": "Rejeu H1 (200 j) : sortie ou verrou au retournement H1 après pic ≥ 2 % ≈ −0,05 %/trade ; « perte + retournement » ≈ 0 (±0,03 %). Flux et M5 non testables.",
@@ -5162,7 +5173,7 @@ def supsw_export(days: int = Query(60, ge=1, le=120), email: str = Depends(requi
 _TRENDF_KEYS = ("TRENDF_ALLOW_SHORT", "TRENDF_RISK_PCT", "TRENDF_MAX_NOTIONAL_USD", "TRENDF_LEVERAGE", "TRENDF_MAX_TRADES", "TRENDF_STOP_ATR",
                 "TRENDF_MIN_STOP_PCT", "TRENDF_MAX_STOP_PCT", "TRENDF_ENTRY_MODE", "TRENDF_BREAK_BARS", "TRENDF_MIN_FLOW", "TRENDF_MAX_EXT_ATR",
                 "TRENDF_MAX_SPREAD_PCT", "TRENDF_MAX_HOLD_DAYS", "TRENDF_COOLDOWN_SEC", "TRENDF_EXIT_H4_REVERSE",
-                "TRENDF_SCALP_UNIVERSE", "TRENDF_IGNORE_RESERVE", "TRENDF_REQUIRE_H1", "TRENDF_EXIT_H1", "TRENDF_LOCK_ARM_PCT", "TRENDF_LOCK_GIVEBACK_PCT", "TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT", "TRENDF_TRAIL_TOL_PCT", "TRENDF_FIXED_NOTIONAL_USD")
+                "TRENDF_SCALP_UNIVERSE", "TRENDF_IGNORE_RESERVE", "TRENDF_REQUIRE_H1", "TRENDF_EXIT_H1", "TRENDF_LOCK_ARM_PCT", "TRENDF_LOCK_GIVEBACK_PCT", "TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT", "TRENDF_TRAIL_TOL_PCT", "TRENDF_LOCK2_ARM_PCT", "TRENDF_LOCK2_FRAC", "TRENDF_FIXED_NOTIONAL_USD")
 
 
 def _trendf_est(e, fee):

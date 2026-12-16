@@ -39,7 +39,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.633"
+BOT_VERSION = "4.634"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -1528,6 +1528,8 @@ PROFILE_SWING = {
     "TRENDF_BE_ARM_PCT": 3.0,             # v4.616 : des que le gain maximal atteint N % du prix, le stop remonte au prix d'entree (0 = desactive)
     "TRENDF_TRAIL_ARM_PCT": 8.0,          # v4.616 : des que le gain maximal atteint N % du prix, le stop suit le meilleur prix de pres (0 = desactive)
     "TRENDF_TRAIL_TOL_PCT": 1.0,          # v4.616 : ... a N % du prix d'entree du meilleur prix
+    "TRENDF_LOCK2_ARM_PCT": 6.0,          # v4.634 : des que le gain maximal atteint N % du prix, le stop garde TRENDF_LOCK2_FRAC de ce gain maximal (0 = desactive)
+    "TRENDF_LOCK2_FRAC": 0.7,             # v4.634 : part du gain maximal protegee par le verrou de pic (0,7 = 70 %)
     "SUPSW_ENABLED": 0,
     "SUPSW_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI"],
     "SUPSW_SL_PCT": 5.0,                  # stop catastrophe (% du prix)
@@ -12163,7 +12165,7 @@ class BotEngine:
             "cooldown": int(c.get("TRENDF_COOLDOWN_SEC", 14400)), "h4_exit": int(c.get("TRENDF_EXIT_H4_REVERSE", 1)),
             "ignore_reserve": bool(int(c.get("TRENDF_IGNORE_RESERVE", 0))), "req_h1": bool(int(c.get("TRENDF_REQUIRE_H1", 0))),
             "h1_exit": int(c.get("TRENDF_EXIT_H1", 0)), "lock_arm": float(c.get("TRENDF_LOCK_ARM_PCT", 0.0)), "lock_give": float(c.get("TRENDF_LOCK_GIVEBACK_PCT", 35.0)),
-            "fixed": float(c.get("TRENDF_FIXED_NOTIONAL_USD", 120.0)), "be_arm": float(c.get("TRENDF_BE_ARM_PCT", 3.0)), "trail_arm": float(c.get("TRENDF_TRAIL_ARM_PCT", 8.0)), "trail_tol": float(c.get("TRENDF_TRAIL_TOL_PCT", 1.0)),
+            "fixed": float(c.get("TRENDF_FIXED_NOTIONAL_USD", 120.0)), "be_arm": float(c.get("TRENDF_BE_ARM_PCT", 3.0)), "trail_arm": float(c.get("TRENDF_TRAIL_ARM_PCT", 8.0)), "trail_tol": float(c.get("TRENDF_TRAIL_TOL_PCT", 1.0)), "lock2_arm": float(c.get("TRENDF_LOCK2_ARM_PCT", 6.0)), "lock2_frac": float(c.get("TRENDF_LOCK2_FRAC", 0.7)),
             "slip": float(c.get("FOREX_SCALP_SLIPPAGE_PCT", 0.005)), "fee": float(c.get("FEE_ROUND_TRIP_PCT", 0.09)),
         }
 
@@ -12712,7 +12714,7 @@ class BotEngine:
             best = max(best, ext) if long_side else min(best, ext)
             peak = max(peak, sgn * (best - entry) / entry * 100)
             ns = trf.trail_stop(side, best, tf["dist"], sl)
-            ns, st = trf.lock_stops(side, entry, best, peak, ns, K["be_arm"], K["trail_arm"], K["trail_tol"])
+            ns, st = trf.lock_stops(side, entry, best, peak, ns, K["be_arm"], K["trail_arm"], K["trail_tol"], K["lock2_arm"], K["lock2_frac"])
             if (long_side and ns > sl) or ((not long_side) and ns < sl):
                 sl = ns
                 if st:
@@ -12762,7 +12764,7 @@ class BotEngine:
         tf["best"] = max(tf.get("best", entry), price) if long_side else min(tf.get("best", entry), price)
         try:                                                                  # v4.621 : une erreur de calcul du stop ne bloque plus la gestion en silence
             new_sl = trf.trail_stop(side, tf["best"], tf["dist"], pos["sl"])
-            new_sl, _stage = trf.lock_stops(side, entry, tf["best"], tf.get("peak_pct", 0.0), new_sl, K["be_arm"], K["trail_arm"], K["trail_tol"])      # v4.616
+            new_sl, _stage = trf.lock_stops(side, entry, tf["best"], tf.get("peak_pct", 0.0), new_sl, K["be_arm"], K["trail_arm"], K["trail_tol"], K["lock2_arm"], K["lock2_frac"])      # v4.616 / v4.634
             if _stage and ((long_side and new_sl > pos["sl"]) or ((not long_side) and new_sl < pos["sl"])):
                 tf["lock_stage"] = _stage
             if (long_side and new_sl > pos["sl"]) or ((not long_side) and new_sl < pos["sl"]):
@@ -12789,7 +12791,7 @@ class BotEngine:
         reason = None
         d1_label = h4_label = None
         if (long_side and price <= pos["sl"]) or ((not long_side) and price >= pos["sl"]):
-            reason = ("TENDANCE STOP PROTEGE (" + ("point d equilibre" if tf.get("lock_stage") == "be" else "suiveur serre") + ")" if tf.get("lock_stage")      # v4.616
+            reason = ("TENDANCE STOP PROTEGE (" + ("point d equilibre" if tf.get("lock_stage") == "be" else (f"verrou {K['lock2_frac'] * 100:.0f} % du pic" if tf.get("lock_stage") == "lock2" else "suiveur serre")) + ")" if tf.get("lock_stage")      # v4.616 / v4.634
                       else "TENDANCE STOP SUIVEUR" if tf.get("moved") else "TENDANCE STOP INITIAL")
         elif time.time() - tf["opened_ts"] >= K["hold_days"] * 86400:
             reason = "TENDANCE DUREE MAX"
