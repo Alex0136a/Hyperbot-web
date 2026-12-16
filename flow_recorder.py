@@ -25,8 +25,11 @@ BUCKET_MS = 300_000
 
 
 class FlowRecorder:
-    def __init__(self, big_usd=5000.0, bucket_ms=BUCKET_MS):
+    def __init__(self, big_usd=5000.0, bucket_ms=BUCKET_MS, fp_coins=(), fp_bin_pct=0.05):
         self.big_usd = float(big_usd)
+        self.fp_coins = set(fp_coins or ())      # v4.635 : actifs pour lesquels on garde l empreinte (footprint) par niveau de prix
+        self.fp_bin_pct = float(fp_bin_pct)      # largeur d un niveau en % du prix d ouverture de la tranche
+        self.fp_closed = []                      # (coin, t0, largeur_pct, base_px, json {niveau: [achats$, ventes$]})
         self.bucket_ms = int(bucket_ms)
         self.cur = {}                # coin -> tranche en cours
         self.closed = []             # tranches terminees, en attente d ecriture
@@ -40,7 +43,7 @@ class FlowRecorder:
     def _new(self, coin, t0):
         return {"coin": coin, "t0": t0, "n_buy": 0, "n_sell": 0, "buy_usd": 0.0, "sell_usd": 0.0,
                 "big_buy_usd": 0.0, "big_sell_usd": 0.0, "max_trade_usd": 0.0,
-                "px_open": None, "px_high": None, "px_low": None, "px_close": None, "_t_last": 0}
+                "px_open": None, "px_high": None, "px_low": None, "px_close": None, "_t_last": 0, "_fp": {}}
 
     def _row(self, b):
         return (b["coin"], b["t0"], b["n_buy"], b["n_sell"], round(b["buy_usd"], 2), round(b["sell_usd"], 2),
@@ -105,6 +108,12 @@ class FlowRecorder:
                         b["big_sell_usd"] += usd
                 if usd > b["max_trade_usd"]:
                     b["max_trade_usd"] = usd
+                if coin in self.fp_coins:
+                    if b["px_open"] is None:
+                        b["px_open"] = px                        # reference des niveaux (fixee a la 1re transaction)
+                    k = int(round((px / b["px_open"] - 1.0) * 100.0 / self.fp_bin_pct))
+                    cell = b["_fp"].setdefault(k, [0.0, 0.0])
+                    cell[0 if side == "B" else 1] += usd
                 if b["px_open"] is None:
                     b["px_open"] = px
                 b["px_high"] = px if b["px_high"] is None else max(b["px_high"], px)
@@ -144,6 +153,13 @@ class FlowRecorder:
         if d is None:
             d = self.hist[b["coin"]] = deque(maxlen=30)
         d.append({k: b[k] for k in ("t0", "n_buy", "n_sell", "buy_usd", "sell_usd", "big_buy_usd", "big_sell_usd", "max_trade_usd")})
+        try:
+            if b.get("_fp") and b["px_open"]:
+                import json as _json
+                self.fp_closed.append((b["coin"], b["t0"], self.fp_bin_pct, b["px_open"],
+                                       _json.dumps({str(k): [round(v[0]), round(v[1])] for k, v in sorted(b["_fp"].items())}, separators=(",", ":"))))
+        except Exception:
+            pass
 
     def window(self, coin, start_ms, end_ms):
         """Agrege les tranches de 5 min dont le DEBUT est dans [start_ms, end_ms) : terminees (memoire) + tranche en cours.
@@ -207,3 +223,9 @@ class FlowRecorder:
             rows, alive = self.closed, self.alive
             self.closed, self.alive = [], []
         return rows, alive
+
+    def drain_fp(self):
+        """v4.635 : empreintes terminees a ecrire (et les vide)."""
+        with self.lock:
+            fp, self.fp_closed = self.fp_closed, []
+        return fp

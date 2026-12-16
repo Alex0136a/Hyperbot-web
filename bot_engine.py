@@ -23,6 +23,10 @@ import time
 import threading
 import json
 import db
+try:
+    import micro_ctx      # v4.635 : contexte de microstructure (mesure seule)
+except Exception:      # fichier non depose : la mesure est absente, rien d autre ne change
+    micro_ctx = None
 from flow_recorder import FlowRecorder   # v4.349 — enregistreur de flux (lecture seule)
 import scalp_forex as scalp               # v4.353 — scalp Forex (sous-mode du Forex, paper)
 import swing_journal as swj               # v4.359 — journal du Swing (lecture seule)
@@ -39,7 +43,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.634"
+BOT_VERSION = "4.635"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -1577,6 +1581,8 @@ PROFILE_SWING = {
     "SUPSW_TP_LEV3": 1.0,                 # ... a levier x3 et plus
     "FLOW_RECORDER_ENABLED": 1,           # v4.349 : 1 = enregistre le flux acheteur/vendeur par tranche de 5 min et par actif (lecture seule)
     "FLOW_RECORDER_BIG_TRADE_USD": 5000.0, # v4.349 : seuil d une "grosse" transaction
+    "FLOW_FOOTPRINT_COINS": "BTC,ETH,PAXG",   # v4.635 : actifs dont on garde l empreinte par niveau de prix (vide = aucun)
+    "FLOW_FOOTPRINT_BIN_PCT": 0.05,            # v4.635 : largeur d un niveau, en % du prix
     "FLOW_RECORDER_KEEP_DAYS": 120,       # v4.349 : duree de conservation
     "FUNDING_MAX_ANNUAL_PCT": 40.0,       # v4.374 : pas d entree si |funding| annualise depasse N % (0 = sans plafond). Constat : tranche 40-60 % = -0,55 $ sur 34 trades (depuis le 28/09)
     "FUNDING_BE_ON": 1,                   # v4.499 : stop au seuil de rentabilite (1 = oui)
@@ -7301,7 +7307,9 @@ class BotEngine:
                 if self.cfg.get("FLOW_RECORDER_ENABLED", 1):
                     rec = getattr(self, "flow_recorder", None)
                     if rec is None:
-                        rec = self.flow_recorder = FlowRecorder(big_usd=self.cfg.get("FLOW_RECORDER_BIG_TRADE_USD", 5000.0))
+                        rec = self.flow_recorder = FlowRecorder(big_usd=self.cfg.get("FLOW_RECORDER_BIG_TRADE_USD", 5000.0),
+                                                                fp_coins=[x.strip() for x in str(self.cfg.get("FLOW_FOOTPRINT_COINS", "")).split(",") if x.strip()],
+                                                                fp_bin_pct=float(self.cfg.get("FLOW_FOOTPRINT_BIN_PCT", 0.05) or 0.05))
                     rec.on_trades(data, now_ms)
             except Exception as e:
                 print(f"[FLUX-ENREGISTREUR] erreur ignoree : {e}")
@@ -12358,6 +12366,10 @@ class BotEngine:
                     out[f"obs_etat_{et}_gain"], out[f"obs_etat_{et}_pic"] = o_["g"], o_["pk"]
                     break
         out["obs_etat_sortie"] = tf.get("etat")
+        try:
+            out["mi_json"] = json.dumps(tf.get("mi"), separators=(",", ":")) if tf.get("mi") else None      # v4.635
+        except Exception:
+            pass
         out["obs_json"] = json.dumps([{k: v for k, v in o.items() if k != "k"} for o in obs], separators=(",", ":"))[:20000]
         return out
 
@@ -12623,6 +12635,10 @@ class BotEngine:
         pos["engine"] = "trendf"
         pos["trendf"] = {"opened_ts": time.time(), "side": side, "dist": dist, "best": fill, "sl0": sl, "moved": False, "peak_pct": 0.0,
                          "ctx": ctx, "flow_entry": flow, "ext_atr": ext, "d1": v["trend"], "h4": tr4, "signal_t": res[1] if res else None}
+        try:      # v4.635 : microstructure a l entree Tendance (MESURE SEULE, ne bloque jamais)
+            pos["trendf"]["mi"] = micro_ctx.build(self, ticker, price=price, with_l2=True, cache_only=True)
+        except Exception:
+            pass
         label = "LONG" if side == "long" else "SHORT"
         reasons = [f"📈 Tendance confirmee {side} : Daily {v['trend']} + H4 {tr4}, momentum 1 h et flux dans le sens"
                    f"{' + cassure ' + str(K['break_bars']) + ' h' if K['entry_mode'] == 1 else ''}",
@@ -13257,6 +13273,12 @@ class BotEngine:
                 db.flow_insert_many(rows)
             if alive_t:
                 db.flow_alive_insert(alive_t)
+            try:
+                fp_rows = rec.drain_fp()
+                if fp_rows:
+                    db.flow_fp_insert_many(fp_rows)      # v4.635
+            except Exception as e:
+                print(f"[FLUX-ENREGISTREUR] empreinte ignoree : {e}")
             if now - getattr(self, "_flow_last_prune", 0) > 86400:
                 self._flow_last_prune = now
                 keep = int(self.cfg.get("FLOW_RECORDER_KEEP_DAYS", 120))

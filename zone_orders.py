@@ -2,6 +2,10 @@
 dans le sens de la tendance, puis annule l ordre si l evenement ne se produit pas ou le contredit. Les ordres sont des ordres programmes ordinaires
 (type « rebond confirme » du Trading Manuel) : declenchement, SL, objectif et suiveur sont geres par le moteur manuel. Live : seulement apres bascule volontaire (ZONEORD_LIVE = 1) ; les ordres paper et live ne se melangent pas."""
 import time
+try:
+    import micro_ctx      # v4.635 : contexte de microstructure (mesure seule ; si le fichier manque, la mesure est simplement absente)
+except Exception:
+    micro_ctx = None
 import threading
 
 import mtf_analysis as mtf
@@ -506,6 +510,8 @@ class ZoneOrders:
                     if int(float(self.c("ZONEORD_JOURNAL_ON") or 0)):
                         zo_ = item.get("zone_order") or {}
                         zo_["tq_fire"] = self._ctx_fire(item["ticker"])
+                        if micro_ctx is not None:      # v4.635 : microstructure au declenchement (cache de bougies, une requete carnet) : MESURE SEULE
+                            zo_["mi_fire"] = micro_ctx.build(self.bot, item["ticker"], price=v.get("price"), with_l2=True, cache_only=True)
                         zo_["flx_fire"] = self.manual.scalp._flux_before(item["ticker"], int(time.time() * 1000))
                         zo_["raf_fire"] = self.manual.scalp._rafale_obs(item["ticker"], item.get("direction"), item.get("mode"), zone_only=True)
                 except Exception:
@@ -743,12 +749,18 @@ class ZoneOrders:
                   "sl_pct": pl["sl_pct"], "tp_pct": pl["tp_pct"], "tp_run": True, "tp_run_lock_pct": 0.0, "tp_run_trail_pct": round(trail, 3),
                   "expiry_hours": (c["ZONEORD_REC_EXPIRY_H"] if pl.get("recent") else c["ZONEORD_EXPIRY_H"]), "require_valid": False, "no_ttp": True, **(self.lock_params(pl["tp_pct"], c) if not tm else {"lock_arm_pct": float(c["ZONEORD_TREND_LOCK_ARM"]), "lock_fraction": float(c["ZONEORD_TREND_LOCK_FRAC"])})}
         fl0 = self.flow_info(t, subscribe=True)      # v4.537 : avant le verrou (l'abonnement a la volee peut toucher le reseau)
+        mi0 = None
+        try:      # v4.635 : microstructure a la creation (CVD, carnet, deplacement, FVG, sessions, macro) : MESURE SEULE, avant le verrou car une requete reseau (carnet)
+            if micro_ctx is not None and int(float(self.c("ZONEORD_JOURNAL_ON") or 0)):
+                mi0 = micro_ctx.build(self.bot, t, with_l2=True)
+        except Exception:
+            mi0 = None
         try:
             with self.manual.lock:
                 res = self.manual.submit(params)
                 it = self.manual.items.get(res.get("id")) if isinstance(res, dict) else None
                 if it is not None:
-                    it["zone_order"] = {"zone": pl["zone"], "trend": v["trend"], "created": time.time(), "dist_atr": pl["dist_atr"], "recent": bool(pl.get("recent")), "obs": pl.get("obs"), "geo": pl.get("geo"), "sl_final": pl["sl_pct"], "tp_final": pl["tp_pct"], "h4_create": self.h4_info(t, v["price"], cache_only=False), "flow_create": fl0}
+                    it["zone_order"] = {"mi_create": mi0, "zone": pl["zone"], "trend": v["trend"], "created": time.time(), "dist_atr": pl["dist_atr"], "recent": bool(pl.get("recent")), "obs": pl.get("obs"), "geo": pl.get("geo"), "sl_final": pl["sl_pct"], "tp_final": pl["tp_pct"], "h4_create": self.h4_info(t, v["price"], cache_only=False), "flow_create": fl0}
                     if pl.get("recent"):
                         it["reasons"] = [f"🎯 Ordre sur {'base' if up else 'sommet'} récent (programmé par le bot) : {pl['txt']} ; fenêtre {v['hours']:g} h en bougies 15 min, tendance {v.get('trend_tf', 'Daily')} {v['trend']}. "
                                          f"Se déclenche sur {'un rebond' if up else 'un recul'} de {c['ZONEORD_CONFIRM_PCT']:g} % après retour au niveau ; annulé si le niveau est dépassé / cassé, si la tendance se retourne, "

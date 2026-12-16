@@ -2543,3 +2543,18 @@ Besoin (go de l'utilisateur, option « 70 % dès 6 % ») : deux trades ETH ont p
 - **Pourquoi pas décidé par le rejeu (exploratoire, 32 trades Tendance BTC/ETH/TAO/SUI, shorts, baisse de 7 semaines)** : 70 % dès 6 % = +0,14 point par trade mais un seul trade concerné ; 70 % dès 5 % = −0,47 point (7 trades, 5 pires : ils auraient continué à +7 à +12 %). Le risque du palier est de couper un trade qui recule avant de repartir.
 - Explication ajoutée pour SUI #13297 (+8,507 $ net) : voir l'historique, motif « suiveur serré » (pic 8,21 %, stop à 1 % du meilleur prix, sorti à +7,18 % de prix).
 - Fichiers : `trend_follow.py` (`lock_stops`), `bot_engine.py` (BOT_VERSION 4.634), `api.py`, `index_src.html` / `index.html` (UI 4.634), `README.md`. Tests : py_compile OK ; `lock_stops` essayé en short et en long (stop attendu, palier désactivé, ancien appel inchangé).
+
+## v4.635 — Microstructure (CVD, carnet, déplacement, FVG, sessions, macro) + empreinte BTC / ETH / PAXG — MESURE SEULE (Paper et Live)
+
+**Aucune règle de décision ne change.** Rien ne lit ces mesures ; toute erreur est absorbée (le trade n'est jamais bloqué).
+
+- **Nouveau fichier `micro_ctx.py`** : photographie le contexte au moment où un ordre Auto zone est **créé** (`zone_order.mi_create`) puis **déclenché** (`zone_order.mi_fire`), et à l'**entrée Tendance** (colonne `mi_json` de l'export Tendance).
+  - CVD (achats − ventes agressifs, de −1 à +1) sur 15 / 30 / 60 min, accélération, gros ordres, divergence prix/flux sur 30 min.
+  - Carnet L2 : déséquilibre bids/asks à 0,10 / 0,25 / 0,50 % du prix, spread.
+  - Bougies M5 fermées : déplacement (1 à 3 bougies de grand corps, même sens), dernier vide de juste valeur (FVG) non comblé.
+  - Horloge : minutes depuis l'ouverture de Londres (8 h) et de New York (9 h 30), jour de semaine. Macro : minutes avant la prochaine annonce et depuis la dernière.
+- **Empreinte (footprint)** : l'enregistreur de flux garde, pour **BTC, ETH et PAXG**, les achats/ventes en $ par niveau de prix (0,05 %) et par tranche de 5 min (table `flow_fp`, conservée comme le flux). Réglages : `FLOW_FOOTPRINT_COINS` (« BTC,ETH,PAXG », vide = aucun), `FLOW_FOOTPRINT_BIN_PCT` (0,05). Export : `/api/research/flow/export.csv?days=7&what=fp`.
+- **Export historique** : 46 colonnes `mi_c_*` (création) et `mi_f_*` (déclenchement) en fin de ligne.
+- **Carte de test « micro_contexte »** : jugement à ≥ 200 trades avec mesure, longs/shorts séparés, par vague et par actif ; une variable n'est retenue que si elle sépare dans les deux moitiés du temps.
+- **PAXG** : déjà dans les actifs suivis (flux de transactions inclus) ; il est ajouté explicitement à l'empreinte. Un test Auto zone sur l'Or reste à décider (aucune bougie PAXG dans les fichiers fournis).
+- Analyse possible dès maintenant sans attendre : exporter `flow/export.csv?what=bars&days=30` pour tester le CVD sur les trades Auto zone existants.

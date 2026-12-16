@@ -2746,6 +2746,7 @@ def _tests_registry():
     t630 = _loc_ts(2026, 12, 15, 10, 45)
     t633 = _loc_ts(2026, 12, 15, 19, 30)
     t634 = _loc_ts(2026, 12, 16, 18, 30)
+    t635 = _loc_ts(2026, 12, 16, 22, 30)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and t620 <= (_iso_ts(h.get("opened_at")) or 0) < t628,
@@ -2798,6 +2799,11 @@ def _tests_registry():
          "filtre": None, "hyp": "Dès +6 % de pic de prix, garder 70 % du pic protège les gains dans la zone 6 à 8 % (où le suiveur serré n'est pas armé) sans couper les tendances qui continuent. Choix de l'utilisateur ; non décidé par le rejeu.",
          "ref": "Rejeu 32 trades Tendance (BTC, ETH, TAO, SUI, shorts, baisse de 7 semaines ; exploratoire) : 70 % dès 6 % = +0,14 point par trade, 1 seul trade concerné ; 70 % dès 5 % = −0,47 point (7 trades, 5 pires). Deux cas ETH observés en direct (pic 6,64 % et 6,29 %) avec 0,64 % puis 0,29 % de gain garanti.",
          "juge": "≥ 40 trades ouverts après le dépôt, par sens et par vague ; compter les trades dont le pic dépasse 6 % (motif « verrou 70 % du pic »), le gain obtenu et le pic atteint ensuite (les trades coupés auraient-ils continué ?). Annulation : TRENDF_LOCK2_ARM_PCT = 0.", "extras": []},
+        {"id": "micro_contexte", "nom": "Microstructure à l'ordre Auto zone (création + déclenchement) et à l'entrée Tendance — CVD, carnet, déplacement, FVG, sessions, macro", "version": "v4.635", "depuis": t635, "cible": 200, "source": "manual",
+         "filtre": lambda h: bool((h.get("zone_order") or {}).get("mi_create") or (h.get("zone_order") or {}).get("mi_fire")) and (_iso_ts(h.get("opened_at")) or 0) >= t635,
+         "hyp": "Un contexte de flux (CVD qui diverge du prix, carnet déséquilibré, déplacement récent, vide de juste valeur, ouverture de Londres / New York, annonce macro proche) sépare les trades gagnants des perdants mieux que le hasard. MESURE SEULE : aucune règle ne le lit.",
+         "ref": "Aucune référence pour ces mesures. Tris précédents à hasard : flux 5/15/30 min seul (Scalp 1 792 trades : −0,087 % dans le sens vs −0,078 % contre), Ichimoku, ZigZag. Piste non confirmée (exploratoire) : flux CONTRE le sens du trade à la création, +0,19 % (n = 106) vs −0,07 % dans le sens.",
+         "juge": "≥ 200 trades avec mesure (colonnes mi_c_* à la création, mi_f_* au déclenchement), longs et shorts séparés, par vague et par actif (BTC / ETH / PAXG à part) ; une variable n'est retenue que si elle sépare dans les deux moitiés du temps. Empreinte par niveau : /api/research/flow/export.csv?what=fp.", "extras": ["zone_order.mi_create.", "zone_order.mi_fire."]},
         {"id": "tendance_obs", "nom": "Tendance — état D1/H4/H1/M5 et flux pendant le trade", "version": "v4.625 / v4.626", "depuis": t_obs, "cible": 40, "source": "events",
          "filtre": None, "hyp": "Un retournement H1, M5 ou flux (état « probable » ou « confirmé ») annonce la fin d'un rebond et permet une protection ciblée.",
          "ref": "Rejeu H1 (200 j) : sortie ou verrou au retournement H1 après pic ≥ 2 % ≈ −0,05 %/trade ; « perte + retournement » ≈ 0 (±0,03 %). Flux et M5 non testables.",
@@ -2854,7 +2860,7 @@ def _test_rows(t):
         cols = ["asset", "side", "trade_uid", "decision", "price", "entry_ref", "sl", "exit_ts", "exit_price", "exit_reason", "pnl_pct", "hold_h", "peak_pct",
                 "d1_trend", "h4_trend", "obs_n", "obs_h1_gain", "obs_h1_pic", "obs_m5_gain", "obs_m5_pic", "obs_flux_gain", "obs_flux_pic", "obs_h4_gain",
                 "obs_h4_pic", "obs_etat_etendu_gain", "obs_etat_etendu_pic", "obs_etat_probable_gain", "obs_etat_probable_pic", "obs_etat_confirme_gain",
-                "obs_etat_confirme_pic", "obs_etat_sortie", "obs_json"]
+                "obs_etat_confirme_pic", "obs_etat_sortie", "mi_json", "obs_json"]
         out = []
         for e in reversed(ev):
             if e.get("obs_n") is None or e.get("exit_ts") is None:
@@ -4587,7 +4593,7 @@ def flow_status_ep(email: str = Depends(require_user)):
 
 
 @app.get("/api/research/flow/export.csv")
-def flow_export_ep(days: int = Query(7, ge=1, le=120), what: str = Query("bars", pattern="^(bars|alive)$"),
+def flow_export_ep(days: int = Query(7, ge=1, le=120), what: str = Query("bars", pattern="^(bars|alive|fp)$"),
                    email: str = Depends(require_user)):
     """Export CSV des tranches de flux (what=bars) ou des tranches ou l enregistreur etait actif (what=alive)."""
     import csv
@@ -4597,7 +4603,16 @@ def flow_export_ep(days: int = Query(7, ge=1, le=120), what: str = Query("bars",
     w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
     fr = lambda v, d=2: "" if v is None else (str(round(v, d)).replace(".", ",") if isinstance(v, float) else v)
     iso = lambda ms: datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M")
-    if what == "alive":
+    if what == "fp":      # v4.635 : empreinte par niveau de prix (BTC / ETH / PAXG), une ligne par niveau et par tranche de 5 min
+        import json as _json
+        w.writerow(["actif", "debut tranche (UTC)", "t0 (ms)", "niveau", "prix du niveau", "achats ($)", "ventes ($)", "net (achats-ventes)"])
+        for tk_, t0_, bp_, base_, lv_ in db.flow_fp_rows(since):
+            try:
+                for kk, (bb, ss) in sorted(_json.loads(lv_).items(), key=lambda x: int(x[0])):
+                    w.writerow([tk_, iso(t0_), t0_, int(kk), fr(base_ * (1 + int(kk) * bp_ / 100.0), 6), bb, ss, bb - ss])
+            except Exception:
+                continue
+    elif what == "alive":
         w.writerow(["debut tranche (UTC)", "t0 (ms)"])
         with db._lock, db._connect() as conn:
             for r in conn.execute("SELECT t0 FROM flow_5m_alive WHERE t0 >= ? ORDER BY t0", (since,)).fetchall():
@@ -5304,7 +5319,7 @@ def trend_export(days: int = Query(60, ge=1, le=120), email: str = Depends(requi
             "entry_ref", "sl", "risk_pct", "entry_mode", "decision", "trade_uid", "evaluated", "outcome", "hit_h", "mfe24", "mae24", "mfe72",
             "mae72", "fin24", "fin72", "exit_ts", "exit_price", "exit_reason", "pnl_pct", "hold_h", "peak_pct", "d1_trend_exit", "h4_trend_exit",
             "post_eval", "fin1h", "fin4h", "fin24h", "after_mfe", "after_mae", "pente_atr", "pente_pct", "pente_r2", "lig_sup_dist_pct", "lig_sup_pente_pct", "lig_res_dist_pct", "lig_res_pente_pct", "canal_pct",
-            "obs_n", "obs_h1_gain", "obs_h1_pic", "obs_m5_gain", "obs_m5_pic", "obs_flux_gain", "obs_flux_pic", "obs_h4_gain", "obs_h4_pic", "obs_etat_etendu_gain", "obs_etat_etendu_pic", "obs_etat_probable_gain", "obs_etat_probable_pic", "obs_etat_confirme_gain", "obs_etat_confirme_pic", "obs_etat_sortie", "obs_json"]
+            "obs_n", "obs_h1_gain", "obs_h1_pic", "obs_m5_gain", "obs_m5_pic", "obs_flux_gain", "obs_flux_pic", "obs_h4_gain", "obs_h4_pic", "obs_etat_etendu_gain", "obs_etat_etendu_pic", "obs_etat_probable_gain", "obs_etat_probable_pic", "obs_etat_confirme_gain", "obs_etat_confirme_pic", "obs_etat_sortie", "mi_json", "obs_json"]
     w.writerow(["cloture du signal (UTC)"] + cols)
     for e in ev:
         row = [datetime.fromtimestamp(e["signal_t"] / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M")]

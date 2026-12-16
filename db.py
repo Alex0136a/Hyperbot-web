@@ -119,6 +119,10 @@ def init_db():
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_flow_5m_t0 ON flow_5m (t0)")
+        # v4.635 : empreinte (footprint) par niveau de prix et par tranche de 5 min, BTC / ETH / PAXG seulement
+        conn.execute("""CREATE TABLE IF NOT EXISTS flow_fp (
+            ticker TEXT NOT NULL, t0 INTEGER NOT NULL, bin_pct REAL, base_px REAL, levels TEXT,
+            PRIMARY KEY (ticker, t0))""")
         # v4.629 — Auto zone : pourquoi une entree n a PAS eu lieu, par heure / actif / sens (MESURE SEULE)
         conn.execute("""CREATE TABLE IF NOT EXISTS zoneord_miss (
             hour_ms INTEGER NOT NULL, symbol TEXT NOT NULL, side TEXT NOT NULL, cat TEXT NOT NULL,
@@ -210,7 +214,7 @@ def init_db():
                        ("obs_m5_pic", "REAL"), ("obs_flux_gain", "REAL"), ("obs_flux_pic", "REAL"), ("obs_h4_gain", "REAL"), ("obs_h4_pic", "REAL"),
                        ("obs_etat_etendu_gain", "REAL"), ("obs_etat_etendu_pic", "REAL"), ("obs_etat_probable_gain", "REAL"),
                        ("obs_etat_probable_pic", "REAL"), ("obs_etat_confirme_gain", "REAL"), ("obs_etat_confirme_pic", "REAL"),
-                       ("obs_etat_sortie", "TEXT")):      # v4.626 : synthese D1/H4/H1/M5
+                       ("obs_etat_sortie", "TEXT"), ("mi_json", "TEXT")):      # v4.626 : synthese D1/H4/H1/M5
             if _c not in _have:
                 conn.execute(f"ALTER TABLE trendf_events ADD COLUMN {_c} {_t}")
         # Migration : ajoute la colonne rsi si la table trades existait deja
@@ -1220,6 +1224,21 @@ def flow_insert_many(rows):
     return len(rows)
 
 
+def flow_fp_insert_many(rows):
+    """v4.635 : rows = (ticker, t0, bin_pct, base_px, json). Niveau k = prix de base x (1 + k x bin_pct / 100) ; valeurs [achats $, ventes $]."""
+    if not rows:
+        return 0
+    with _lock, _connect() as conn:
+        conn.executemany("INSERT OR REPLACE INTO flow_fp VALUES (?,?,?,?,?)", rows)
+        conn.commit()
+    return len(rows)
+
+
+def flow_fp_rows(since_ms):
+    with _lock, _connect() as conn:
+        return [tuple(r) for r in conn.execute("SELECT * FROM flow_fp WHERE t0 >= ? ORDER BY t0, ticker", (since_ms,)).fetchall()]
+
+
 def flow_alive_insert(t0s):
     if not t0s:
         return 0
@@ -1233,6 +1252,7 @@ def flow_prune(older_than_ms):
     with _lock, _connect() as conn:
         a = conn.execute("DELETE FROM flow_5m WHERE t0 < ?", (older_than_ms,)).rowcount
         b = conn.execute("DELETE FROM flow_5m_alive WHERE t0 < ?", (older_than_ms,)).rowcount
+        conn.execute("DELETE FROM flow_fp WHERE t0 < ?", (older_than_ms,))
         conn.commit()
     return a, b
 
