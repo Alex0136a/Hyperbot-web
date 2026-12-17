@@ -2558,3 +2558,7 @@ Besoin (go de l'utilisateur, option « 70 % dès 6 % ») : deux trades ETH ont p
 - **Carte de test « micro_contexte »** : jugement à ≥ 200 trades avec mesure, longs/shorts séparés, par vague et par actif ; une variable n'est retenue que si elle sépare dans les deux moitiés du temps.
 - **PAXG** : déjà dans les actifs suivis (flux de transactions inclus) ; il est ajouté explicitement à l'empreinte. Un test Auto zone sur l'Or reste à décider (aucune bougie PAXG dans les fichiers fournis).
 - Analyse possible dès maintenant sans attendre : exporter `flow/export.csv?what=bars&days=30` pour tester le CVD sur les trades Auto zone existants.
+
+## v4.636 — Boutons d'export du flux dans l'interface (aucune règle modifiée)
+
+Carte « Enregistreur de flux » : trois boutons, **7 jours**, **30 jours** et **empreinte BTC/ETH/PAXG 7 jours**. Ils envoient la session (en-tête Bearer) ; l'adresse tapée dans le navigateur échoue car l'authentification n'est pas un cookie. Aucun changement côté serveur ni de décision.

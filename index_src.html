@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.635";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.636";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -2410,6 +2410,13 @@ function App() {
   const [flowSt, setFlowSt] = useState(null);
   const [cardsSt, setCardsSt] = useState(null);
   const [cardsSort, setCardsSort] = useState("vol");
+  const dlFlow = async (q) => { try{      // v4.636 : export du flux avec la session (en-tête Bearer), comme les autres boutons
+    const r = await fetch(`${API}/api/research/flow/export.csv?${q}`,{headers:{Authorization:`Bearer ${token}`}});
+    if(!r.ok){ let d={}; try{d=await r.json();}catch(_){} throw new Error(d.detail||`Erreur ${r.status}`); }
+    const blob = await r.blob(); const cd = r.headers.get("Content-Disposition")||""; const m = cd.match(/filename="([^"]+)"/);
+    const url = URL.createObjectURL(blob); const a = document.createElement("a");
+    a.href = url; a.download = m?m[1]:"flux.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }catch(e){ alert("Export impossible : "+e.message); } };
   const loadFlow = async () => { try { setFlowSt(await apiCall("/api/research/flow/status","GET",null,token)); } catch(e) {} };
   const loadCards = async () => { try { setCardsSt(await apiCall("/api/research/cards","GET",null,token)); } catch(e) {} };
   useEffect(() => { loadFlow(); loadCards(); }, []);
@@ -3403,15 +3410,9 @@ Confirmer ?`
               </div>
               <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                 <button onClick={loadFlow} style={{background:"#334155",border:"none",borderRadius:7,padding:"10px 14px",color:"#e2e8f0",fontFamily:"inherit",fontSize:12,fontWeight:700,cursor:"pointer"}}>↻ Rafraîchir</button>
-                <button onClick={async()=>{
-                  try{
-                    const r = await fetch(`${API}/api/research/flow/export.csv?days=7`,{headers:{Authorization:`Bearer ${token}`}});
-                    if(!r.ok){ let d={}; try{d=await r.json();}catch(_){} throw new Error(d.detail||`Erreur ${r.status}`); }
-                    const blob = await r.blob(); const cd = r.headers.get("Content-Disposition")||""; const m = cd.match(/filename="([^"]+)"/);
-                    const url = URL.createObjectURL(blob); const a = document.createElement("a");
-                    a.href = url; a.download = m?m[1]:"flux.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
-                  }catch(e){ alert("Export impossible : "+e.message); }
-                }} style={{background:"#334155",border:"none",borderRadius:7,padding:"10px 14px",color:"#e2e8f0",fontFamily:"inherit",fontSize:12,fontWeight:700,cursor:"pointer"}}>📥 Exporter 7 jours</button>
+                <button onClick={()=>dlFlow("days=7")} style={{background:"#334155",border:"none",borderRadius:7,padding:"10px 14px",color:"#e2e8f0",fontFamily:"inherit",fontSize:12,fontWeight:700,cursor:"pointer"}}>📥 Exporter 7 jours</button>
+                <button onClick={()=>dlFlow("days=30")} style={{background:"#334155",border:"none",borderRadius:7,padding:"10px 14px",color:"#e2e8f0",fontFamily:"inherit",fontSize:12,fontWeight:700,cursor:"pointer"}}>📥 Exporter 30 jours</button>
+                <button onClick={()=>dlFlow("days=7&what=fp")} style={{background:"#334155",border:"none",borderRadius:7,padding:"10px 14px",color:"#e2e8f0",fontFamily:"inherit",fontSize:12,fontWeight:700,cursor:"pointer"}}>📥 Empreinte BTC/ETH/PAXG 7 j</button>
               </div>
             </div>
             {flowSt && flowSt.db && (()=>{
