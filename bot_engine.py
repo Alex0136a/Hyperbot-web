@@ -47,7 +47,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.645"
+BOT_VERSION = "4.647"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -1540,6 +1540,9 @@ PROFILE_SWING = {
     "TRENDF_TRAIL_ARM_PCT": 8.0,          # v4.616 : des que le gain maximal atteint N % du prix, le stop suit le meilleur prix de pres (0 = desactive)
     "TRENDF_TRAIL_TOL_PCT": 1.0,          # v4.616 : ... a N % du prix d'entree du meilleur prix
     "TRENDF_LOCK2_ARM_PCT": 6.0,          # v4.634 : des que le gain maximal atteint N % du prix, le stop garde TRENDF_LOCK2_FRAC de ce gain maximal (0 = desactive)
+    "TRENDF_ADVERSE_CAP_PCT": 0.0,        # v4.646 : OPTION (desactivee par defaut, v4.647) : tant que le gain maximal est < TRENDF_BE_ARM_PCT, le stop ne reste pas a plus de N % du prix d'entree
+    "TRENDF_STRUCT_EXIT_ON": 1,           # v4.647 : sortie sur changement de situation : une bougie H1 cloture au-dela du plus haut (short) / plus bas (long) des N bougies precedentes = la resistance / le support a bouge contre le trade
+    "TRENDF_STRUCT_BARS": 24,             # v4.647 : N (heures) ; applique tant que le gain maximal est < TRENDF_BE_ARM_PCT (apres, le point d'equilibre protege)
     "TRENDF_LOCK2_FRAC": 0.7,             # v4.634 : part du gain maximal protegee par le verrou de pic (0,7 = 70 %)
     "SUPSW_ENABLED": 0,
     "SUPSW_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI"],
@@ -12332,7 +12335,7 @@ class BotEngine:
             "cooldown": int(c.get("TRENDF_COOLDOWN_SEC", 14400)), "h4_exit": int(c.get("TRENDF_EXIT_H4_REVERSE", 1)),
             "ignore_reserve": bool(int(c.get("TRENDF_IGNORE_RESERVE", 0))), "req_h1": bool(int(c.get("TRENDF_REQUIRE_H1", 0))),
             "h1_exit": int(c.get("TRENDF_EXIT_H1", 0)), "lock_arm": float(c.get("TRENDF_LOCK_ARM_PCT", 0.0)), "lock_give": float(c.get("TRENDF_LOCK_GIVEBACK_PCT", 35.0)),
-            "fixed": float(c.get("TRENDF_FIXED_NOTIONAL_USD", 120.0)), "be_arm": float(c.get("TRENDF_BE_ARM_PCT", 3.0)), "trail_arm": float(c.get("TRENDF_TRAIL_ARM_PCT", 8.0)), "trail_tol": float(c.get("TRENDF_TRAIL_TOL_PCT", 1.0)), "lock2_arm": float(c.get("TRENDF_LOCK2_ARM_PCT", 6.0)), "lock2_frac": float(c.get("TRENDF_LOCK2_FRAC", 0.7)),
+            "fixed": float(c.get("TRENDF_FIXED_NOTIONAL_USD", 120.0)), "be_arm": float(c.get("TRENDF_BE_ARM_PCT", 3.0)), "trail_arm": float(c.get("TRENDF_TRAIL_ARM_PCT", 8.0)), "trail_tol": float(c.get("TRENDF_TRAIL_TOL_PCT", 1.0)), "lock2_arm": float(c.get("TRENDF_LOCK2_ARM_PCT", 6.0)), "cap": float(c.get("TRENDF_ADVERSE_CAP_PCT", 0.0)), "struct_on": int(c.get("TRENDF_STRUCT_EXIT_ON", 1)), "struct_n": int(c.get("TRENDF_STRUCT_BARS", 24)), "lock2_frac": float(c.get("TRENDF_LOCK2_FRAC", 0.7)),
             "slip": float(c.get("FOREX_SCALP_SLIPPAGE_PCT", 0.005)), "fee": float(c.get("FEE_ROUND_TRIP_PCT", 0.09)),
         }
 
@@ -12571,6 +12574,31 @@ class BotEngine:
                 self._trendf_eval_ticker(ticker, now, enabled_open)
             except Exception as e:
                 print(f"[TENDANCE] {ticker} : evaluation ignoree : {type(e).__name__}: {e}")
+
+    def _trendf_struct_break(self, ticker, side, tf, K):
+        """v4.647 : changement de situation : une bougie H1 CLOTUREE apres l entree ferme au-dela du plus haut (short) / plus bas (long) des K['struct_n'] bougies precedentes.
+        Lecture seule du cache de bougies ; ne leve jamais. Renseigne tf['struct_hit'] quand vrai."""
+        try:
+            n = max(6, int(K["struct_n"]))
+            c1h = self._mtf_candles(ticker, "1h", n + 30, cache_only=True) or []
+            if len(c1h) < n + 2:
+                return False
+            now_ms = time.time() * 1000
+            opened_ms = float(tf.get("opened_ts") or 0) * 1000
+            long_side = side == "long"
+            for i in range(n, len(c1h)):
+                c = c1h[i]
+                end = c["t"] + 3_600_000
+                if end > now_ms or end <= opened_ms:
+                    continue                                              # bougie en cours, ou close avant l entree
+                prev = c1h[i - n:i]
+                lvl = min(x["l"] for x in prev) if long_side else max(x["h"] for x in prev)
+                if (long_side and c["c"] < lvl) or ((not long_side) and c["c"] > lvl):
+                    tf["struct_hit"] = {"t": c["t"], "close": c["c"], "level": lvl, "n": n}
+                    return True
+        except Exception:
+            return False
+        return False
 
     def _trendf_log(self, ticker, side, c1h, v, ctx, price, flow, ext, decision, prio, K, c4):
         """Journalise UNE entree candidate (ou refusee) avec son contexte. Retourne (event_id, signal_t) ou None."""
@@ -12889,7 +12917,7 @@ class BotEngine:
             best = max(best, ext) if long_side else min(best, ext)
             peak = max(peak, sgn * (best - entry) / entry * 100)
             ns = trf.trail_stop(side, best, tf["dist"], sl)
-            ns, st = trf.lock_stops(side, entry, best, peak, ns, K["be_arm"], K["trail_arm"], K["trail_tol"], K["lock2_arm"], K["lock2_frac"])
+            ns, st = trf.lock_stops(side, entry, best, peak, ns, K["be_arm"], K["trail_arm"], K["trail_tol"], K["lock2_arm"], K["lock2_frac"], K["cap"])
             if (long_side and ns > sl) or ((not long_side) and ns < sl):
                 sl = ns
                 if st:
@@ -12936,10 +12964,11 @@ class BotEngine:
                 print(f"[TENDANCE] rattrapage {ticker} impossible : {type(_e_cu).__name__}: {_e_cu}")
         gain_pct = sgn * (price - entry) / entry * 100
         tf["peak_pct"] = max(tf.get("peak_pct", 0.0), gain_pct)
+        tf["trough_pct"] = round(min(float(tf.get("trough_pct", 0.0)), gain_pct), 3)      # v4.646 : pire point du trade (en % du prix)
         tf["best"] = max(tf.get("best", entry), price) if long_side else min(tf.get("best", entry), price)
         try:                                                                  # v4.621 : une erreur de calcul du stop ne bloque plus la gestion en silence
             new_sl = trf.trail_stop(side, tf["best"], tf["dist"], pos["sl"])
-            new_sl, _stage = trf.lock_stops(side, entry, tf["best"], tf.get("peak_pct", 0.0), new_sl, K["be_arm"], K["trail_arm"], K["trail_tol"], K["lock2_arm"], K["lock2_frac"])      # v4.616 / v4.634
+            new_sl, _stage = trf.lock_stops(side, entry, tf["best"], tf.get("peak_pct", 0.0), new_sl, K["be_arm"], K["trail_arm"], K["trail_tol"], K["lock2_arm"], K["lock2_frac"], K["cap"])      # v4.616 / v4.634
             if _stage and ((long_side and new_sl > pos["sl"]) or ((not long_side) and new_sl < pos["sl"])):
                 tf["lock_stage"] = _stage
             if (long_side and new_sl > pos["sl"]) or ((not long_side) and new_sl < pos["sl"]):
@@ -12968,10 +12997,15 @@ class BotEngine:
         if (long_side and price <= pos["sl"]) or ((not long_side) and price >= pos["sl"]):
             reason = ("TENDANCE STOP PROTEGE (" + ("point d equilibre" if tf.get("lock_stage") == "be" else (f"verrou {K['lock2_frac'] * 100:.0f} % du pic" if tf.get("lock_stage") == "lock2" else "suiveur serre")) + ")" if tf.get("lock_stage")      # v4.616 / v4.634
                       else "TENDANCE STOP SUIVEUR" if tf.get("moved") else "TENDANCE STOP INITIAL")
+            if tf.get("lock_stage") == "cap":      # v4.646 : sortie sur la limite de perte
+                reason = f"TENDANCE STOP LIMITE (perte plafonnee a {K['cap']:g} % du prix)"
         elif time.time() - tf["opened_ts"] >= K["hold_days"] * 86400:
             reason = "TENDANCE DUREE MAX"
         elif trf.gain_lock(tf.get("peak_pct", 0.0), gain_pct, K["lock_arm"], K["lock_give"]):
             reason = f"TENDANCE GAIN PROTEGE (pic {tf.get('peak_pct', 0.0):.2f} % -> {gain_pct:.2f} %)"
+        elif K["struct_on"] and (K["be_arm"] <= 0 or tf.get("peak_pct", 0.0) < K["be_arm"]) and self._trendf_struct_break(ticker, side, tf, K):      # v4.647
+            sb = tf.get("struct_hit") or {}
+            reason = f"TENDANCE SORTIE STRUCTURE (cloture H1 {sb.get('close')} au-dela du {'plus haut' if not long_side else 'plus bas'} {K['struct_n']} h {sb.get('level')} : {'resistance' if not long_side else 'support'} deplace contre le trade)"
         else:
             try:                                  # tendance jugee sur bougies CLOTUREES apres l entree (jamais sur le prix du moment)
                 c1d = self._mtf_candles(ticker, "1d", 230, cache_only=True)

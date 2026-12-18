@@ -2640,3 +2640,15 @@ Constat (code + SDK 0.24.1) : le SDK Hyperliquid lance `run_forever()` une seule
 - **Reconnexion** : délais croissants 3, 6, 12, 24, 48, 60 s (avant : 60 s fixes), remis à zéro dès que le flux est sain.
 - Aucun effet sur les règles de trading. En live, la surveillance des positions par le cycle (prix REST) reprend la main dès que le flux est déclaré en panne : le seuil plus court la déclenche plus tôt.
 - Lecture : si `ws_diag.lents_200ms` est élevé ou `max_ms` grand → surcharge du fil de lecture ; si des fermetures reviennent avec un code précis → cause serveur / réseau.
+
+## v4.646 (non déployée) + v4.647 — Tendance : réaction aux changements de situation
+
+Constat (fichier `performance_trend_follow_2026-12-18`) : depuis v4.617 le notionnel Tendance est fixe (120 $ = 40 $ × 3) ; avec un stop initial à 3 × ATR H4 (≈ 5,6 % sur BTC / TAO) la perte au stop est passée d'environ 1 $ à environ 7 $ (BTC #13434 −6,87 $, TAO #13272 −7,18 $, pics de gain de +0,46 % / +0,22 %). Aucune protection n'agit avant +3 %. L'utilisateur demande une réaction à la SITUATION (retournement, support / résistance déplacé), pas un plafond fixe.
+
+- **Sortie « structure » (v4.647, `TRENDF_STRUCT_EXIT_ON` = 1, `TRENDF_STRUCT_BARS` = 24)** : une bougie H1 clôturée après l'entrée ferme au-delà du plus haut (short) / plus bas (long) des 24 bougies précédentes = la résistance / le support a bougé contre le trade → sortie « TENDANCE SORTIE STRUCTURE (…) ». Appliquée seulement tant que le gain maximal < `TRENDF_BE_ARM_PCT` (3 %) ; ensuite le point d'équilibre / suiveur protègent. Lecture seule du cache de bougies (`_trendf_struct_break`), ne lève jamais. Retour arrière : `TRENDF_STRUCT_EXIT_ON` = 0.
+- **Limite de perte fixe (v4.646)** conservée comme OPTION désactivée par défaut : `TRENDF_ADVERSE_CAP_PCT` (0) ; palier `cap` dans `trend_follow.lock_stops`. Nouveau `trendf.trough_pct` (pire point du trade).
+- **Base (exploratoire, 32 trades couverts par l'enregistreur de flux, bougies H1/H4 reconstruites)** — sortie à la clôture du signal, comparée au résultat réel :
+  - H1 cassure 24 h : 8 déclenchements, tous perdants, 0 gagnant coupé, +4,5 $ ; 12 h : 11 déclenchements, +5,4 $ (1 gagnant coupé −1,2 $) ; 48 h : +3,6 $ ; H4 cassure 24 h : +4,7 $.
+  - Rejetés : H4 clôture contre l'EMA50 (−1,9 $, coupe un gagnant de +8,5 $), flux net 12 h contre le trade (−7,9 $, 7 gagnants coupés), retournement H1 contre l'EMA50 (souvent déjà vrai à l'entrée : coupe SUI #13297 +8,5 $).
+  - TAO #13272 : la sortie serait venue à −3,3 % de prix (≈ −4,1 $ au lieu de −7,2 $) : utile mais tardive. BTC #13434 non évalué (flux arrêté avant sa fin). n petit, in-sample : à confirmer à 20 trades.
+- Carte `tendance_structure` (cible 20).

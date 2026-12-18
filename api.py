@@ -1312,6 +1312,9 @@ ADVANCED_SETTINGS = {
     "SCALP_GATE_KIJUN_MAX":     {"label": "Scalp - entree quand : pente maximale de la Kijun M5 (en % du prix sur 5 bougies) pour prendre un short", "default": -0.26},
     "SCALP_GATE_EQH_MIN_PCT":   {"label": "Scalp - entree quand : distance minimale (%) aux egaux hauts M15 au-dessus du prix pour prendre un short", "default": 2.0},
     "TRENDF_LOCK2_ARM_PCT":     {"label": "Tendance - verrou de pic (v4.634) : des que le gain maximal atteint N % du prix, le stop garde une part de ce gain (0 = desactive)", "default": 6.0},
+    "TRENDF_ADVERSE_CAP_PCT":   {"label": "Tendance - OPTION limite de perte fixe (v4.646) : tant que le gain maximal est sous le point d'equilibre, le stop reste a au plus N % du prix d'entree (0 = desactive, defaut)", "default": 0.0},
+    "TRENDF_STRUCT_EXIT_ON":    {"label": "Tendance - sortie sur changement de situation (v4.647) : 1 = sortie si une bougie H1 cloture au-dela du plus haut (short) / plus bas (long) des N dernieres heures, tant que le gain maximal < point d'equilibre", "default": 1},
+    "TRENDF_STRUCT_BARS":       {"label": "Tendance - sortie structure : nombre d'heures (bougies H1) de reference (v4.647)", "default": 24},
     "TRENDF_LOCK2_FRAC":        {"label": "Tendance - verrou de pic : part du gain maximal protegee (ex. 0.7 = 70 %)", "default": 0.7},
     # v4.353 — scalp Forex (sous-mode du Forex, PAPER uniquement)
     "FOREX_SCALP_ENABLED":         {"label": "Scalp Forex - active (1) ou eteint (0). PAPER uniquement ; le mode Forex n est pas modifie", "default": 0},
@@ -1564,7 +1567,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"SCALP_ENTRY_GATE_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"TRENDF_STRUCT_EXIT_ON","SCALP_ENTRY_GATE_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1709,6 +1712,12 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 0 et 10 %"
     if key == "TRENDF_LOCK2_ARM_PCT" and not (value == 0 or 1 <= value <= 50):
         return False, "0 (desactive) ou entre 1 et 50 %"
+    if key == "TRENDF_STRUCT_EXIT_ON" and value not in (0, 1):
+        return False, "0 ou 1"
+    if key == "TRENDF_STRUCT_BARS" and not 6 <= value <= 120:
+        return False, "entre 6 et 120 heures"
+    if key == "TRENDF_ADVERSE_CAP_PCT" and not 0 <= value <= 6:
+        return False, "entre 0 (desactive) et 6 % du prix"
     if key == "TRENDF_LOCK2_FRAC" and not 0.1 <= value <= 0.95:
         return False, "entre 0,1 et 0,95"
     if key == "TRENDF_TRAIL_TOL_PCT" and not 0.1 <= value <= 10:
@@ -2771,6 +2780,7 @@ def _tests_registry():
     t640 = _loc_ts(2026, 12, 17, 22, 0)
     t641 = _loc_ts(2026, 12, 17, 22, 30)
     t644 = _loc_ts(2026, 12, 18, 9, 30)
+    t646 = _loc_ts(2026, 12, 18, 12, 0)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and t620 <= (_iso_ts(h.get("opened_at")) or 0) < t628,
@@ -2823,6 +2833,10 @@ def _tests_registry():
          "filtre": None, "hyp": "Dès +6 % de pic de prix, garder 70 % du pic protège les gains dans la zone 6 à 8 % (où le suiveur serré n'est pas armé) sans couper les tendances qui continuent. Choix de l'utilisateur ; non décidé par le rejeu.",
          "ref": "Rejeu 32 trades Tendance (BTC, ETH, TAO, SUI, shorts, baisse de 7 semaines ; exploratoire) : 70 % dès 6 % = +0,14 point par trade, 1 seul trade concerné ; 70 % dès 5 % = −0,47 point (7 trades, 5 pires). Deux cas ETH observés en direct (pic 6,64 % et 6,29 %) avec 0,64 % puis 0,29 % de gain garanti.",
          "juge": "≥ 40 trades ouverts après le dépôt, par sens et par vague ; compter les trades dont le pic dépasse 6 % (motif « verrou 70 % du pic »), le gain obtenu et le pic atteint ensuite (les trades coupés auraient-ils continué ?). Annulation : TRENDF_LOCK2_ARM_PCT = 0.", "extras": []},
+        {"id": "tendance_structure", "nom": "Tendance — sortie sur changement de situation : clôture H1 au-delà du plus haut / plus bas des 24 h (résistance ou support déplacé contre le trade)", "version": "v4.647", "depuis": t646, "cible": 20, "source": "tendance",
+         "filtre": None, "hyp": "Quand une bougie H1 clôture au-delà de l'extrême des 24 h précédentes contre le trade, avant que le gain maximal atteigne +3 %, la situation a changé : sortir limite les grosses pertes sans couper les futurs gagnants.",
+         "ref": "Rejeu exploratoire sur 32 trades Tendance (BTC, ETH, TAO, SUI, PAXG ; 17/11–17/12 ; bougies H1 reconstruites depuis l'enregistreur de flux) : 8 déclenchements, tous sur des perdants, 0 gagnant coupé, +4,5 $ ; 12 h : 11 déclenchements, +5,4 $ (1 gagnant coupé −1,2 $) ; 48 h : +3,6 $. Autres signaux testés et rejetés : clôture H4 contre l'EMA50 (−1,9 $, coupe un gagnant de +8,5 $), flux net 12 h contre le trade (−7,9 $, 7 gagnants coupés), retournement H1 EMA50 (souvent déjà vrai à l'entrée). BTC #13434 non évalué (flux arrêté avant sa fin).",
+         "juge": "≥ 20 trades après le dépôt : sorties « SORTIE STRUCTURE », leur net comparé au stop qui aurait suivi (le trade serait-il revenu ?), gagnants coupés ; confirmer dans les deux moitiés. Retour arrière : TRENDF_STRUCT_EXIT_ON = 0. Option fixe : TRENDF_ADVERSE_CAP_PCT (0 par défaut).", "extras": ["motif"]},
         {"id": "auto_croise_btc", "nom": "Auto zone — trade alt croisant un trade BTC de sens opposé (sortie anticipée ?)", "version": "v4.644", "depuis": t644, "cible": 20, "source": "manual",
          "filtre": lambda h: bool(h.get("btc_cross")) and (_iso_ts(h.get("opened_at")) or 0) >= t644,
          "hyp": "Un trade Auto zone alt qui évolue contre lui pendant qu'un trade BTC Auto zone de sens opposé est ouvert va plus souvent jusqu'au stop de −2 % ; le sortir tôt (ex. à −1 %) coûterait moins que le laisser courir.",
@@ -5297,7 +5311,7 @@ def supsw_export(days: int = Query(60, ge=1, le=120), email: str = Depends(requi
 
 
 # ───────────────── v4.365 — TENDANCE CONFIRMEE (paper) : suivi, statistiques, export ─────────────────
-_TRENDF_KEYS = ("TRENDF_ALLOW_SHORT", "TRENDF_RISK_PCT", "TRENDF_MAX_NOTIONAL_USD", "TRENDF_LEVERAGE", "TRENDF_MAX_TRADES", "TRENDF_STOP_ATR",
+_TRENDF_KEYS = ("TRENDF_ADVERSE_CAP_PCT", "TRENDF_STRUCT_EXIT_ON", "TRENDF_STRUCT_BARS", "TRENDF_ALLOW_SHORT", "TRENDF_RISK_PCT", "TRENDF_MAX_NOTIONAL_USD", "TRENDF_LEVERAGE", "TRENDF_MAX_TRADES", "TRENDF_STOP_ATR",
                 "TRENDF_MIN_STOP_PCT", "TRENDF_MAX_STOP_PCT", "TRENDF_ENTRY_MODE", "TRENDF_BREAK_BARS", "TRENDF_MIN_FLOW", "TRENDF_MAX_EXT_ATR",
                 "TRENDF_MAX_SPREAD_PCT", "TRENDF_MAX_HOLD_DAYS", "TRENDF_COOLDOWN_SEC", "TRENDF_EXIT_H4_REVERSE",
                 "TRENDF_SCALP_UNIVERSE", "TRENDF_IGNORE_RESERVE", "TRENDF_REQUIRE_H1", "TRENDF_EXIT_H1", "TRENDF_LOCK_ARM_PCT", "TRENDF_LOCK_GIVEBACK_PCT", "TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT", "TRENDF_TRAIL_TOL_PCT", "TRENDF_LOCK2_ARM_PCT", "TRENDF_LOCK2_FRAC", "TRENDF_FIXED_NOTIONAL_USD")

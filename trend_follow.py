@@ -105,8 +105,8 @@ def gain_lock(peak_pct, gain_pct, arm_pct, giveback_pct):
     return gain_pct <= peak_pct * (1 - max(min(giveback_pct, 100.0), 0.0) / 100.0)
 
 
-def lock_stops(side, entry, best, peak_pct, current_sl, be_arm, trail_arm, trail_tol, lock2_arm=0.0, lock2_frac=0.0):
-    """v4.616 : deux paliers qui ne font que RAPPROCHER le stop (jamais l'eloigner). Retourne (nouveau_stop, palier) ; palier = None, "be" ou "trail".
+def lock_stops(side, entry, best, peak_pct, current_sl, be_arm, trail_arm, trail_tol, lock2_arm=0.0, lock2_frac=0.0, cap_pct=0.0):
+    """v4.616 : deux paliers qui ne font que RAPPROCHER le stop (jamais l'eloigner). Retourne (nouveau_stop, palier) ; palier = None, "cap", "be", "trail" ou "lock2".
     - point d'equilibre : des que le gain maximal >= be_arm % du prix, le stop remonte (long) / descend (short) au prix d'entree ;
     - suiveur serre : des que le gain maximal >= trail_arm %, le stop suit le meilleur prix a trail_tol % du prix d'entree ;
     - v4.634 verrou de pic : des que le gain maximal >= lock2_arm %, le stop garde lock2_frac (ex. 0,7) de ce gain maximal (palier "lock2").
@@ -115,6 +115,10 @@ def lock_stops(side, entry, best, peak_pct, current_sl, be_arm, trail_arm, trail
     new, stage = current_sl, None
     def tighter(a, b):
         return (b > a) if long_ else (b < a)
+    if cap_pct and cap_pct > 0 and (not be_arm or be_arm <= 0 or peak_pct < be_arm):      # v4.646 : limite de perte : tant que le point d equilibre n est pas atteint, le stop ne reste jamais a plus de cap_pct % du prix d entree
+        cand = entry * (1 - cap_pct / 100.0) if long_ else entry * (1 + cap_pct / 100.0)
+        if new is None or tighter(new, cand):
+            new, stage = cand, "cap"
     if be_arm and be_arm > 0 and peak_pct >= be_arm and (new is None or tighter(new, entry)):
         new, stage = entry, "be"
     if trail_arm and trail_arm > 0 and trail_tol is not None and trail_tol > 0 and peak_pct >= trail_arm:
