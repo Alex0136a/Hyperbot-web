@@ -2629,3 +2629,14 @@ Retrait de l'exemption PAXG de la v4.641 : l'Auto zone n'ouvre pas (et annule) u
 `manual_trading._manage` inscrit `item["btc_cross"]` (paper, Auto zone, hors BTC) à la première fois qu'un trade BTC Auto zone de sens opposé est ouvert : minutes depuis l'ouverture, déplacement, pic, id et sens du trade BTC, déplacement BTC ; puis suit le pire point (`worst`) et le temps du 1er passage à −1 % (`m1`). CSV : `bx_*`. Carte `auto_croise_btc` (cible 20). Aucune règle de sortie : à juger à 20 cas.
 
 **Déploiement cumulé** : l'utilisateur n'a rien déposé depuis la v4.631 ; ce zip contient donc TOUS les fichiers modifiés des v4.632 à v4.644 dans A_DEPOSER_MODIFIES.
+
+## v4.645 — WebSocket : fermeture propre, diagnostic des coupures, détection et reconnexion plus rapides
+
+Constat (code + SDK 0.24.1) : le SDK Hyperliquid lance `run_forever()` une seule fois, ne se reconnecte jamais et ne journalise ni la fermeture ni les erreurs ; le bot ne s'en apercevait qu'après 20 s sans tick, retentait toutes les 60 s et **ne fermait jamais l'ancienne connexion** (fuite de connexions, limite par IP côté Hyperliquid).
+
+- **Fermeture de l'ancienne connexion** à chaque reconnexion (`_ws_stop_info`).
+- **Diagnostic** : gestionnaires `on_close` / `on_error` posés sur le WebSocket du SDK (`_ws_install_diag`) : chaque coupure est inscrite au journal (« 🔌 WebSocket : connexion fermée (code …) après … s ; … messages, traitement max … ms »). Chronométrage du traitement de chaque message (moyenne, max, nombre > 200 ms). Exposé dans l'état du bot : `ws_diag` (âge de la connexion, messages, reconnexions, échecs, 8 derniers événements).
+- **Détection** : la fermeture signalée par le SDK rend le flux « en panne » immédiatement ; `WS_STALE_AFTER_SEC` 20 → 10 s ; veille dédiée (`ws-watchdog`, toutes les 2 s) indépendante du cycle de 10 s ; contrôle verrouillé (jamais deux reconnexions en parallèle).
+- **Reconnexion** : délais croissants 3, 6, 12, 24, 48, 60 s (avant : 60 s fixes), remis à zéro dès que le flux est sain.
+- Aucun effet sur les règles de trading. En live, la surveillance des positions par le cycle (prix REST) reprend la main dès que le flux est déclaré en panne : le seuil plus court la déclenche plus tôt.
+- Lecture : si `ws_diag.lents_200ms` est élevé ou `max_ms` grand → surcharge du fil de lecture ; si des fermetures reviennent avec un code précis → cause serveur / réseau.

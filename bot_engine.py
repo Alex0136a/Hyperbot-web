@@ -47,7 +47,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.644"
+BOT_VERSION = "4.645"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -811,7 +811,7 @@ CONFIG = {
     # la main sur la surveillance des positions ouvertes (filet de secours si
     # le WebSocket se deconnecte silencieusement). Voir _on_ws_allmids et
     # _maybe_manage_position_via_cycle.
-    "WS_STALE_AFTER_SEC": 20,
+    "WS_STALE_AFTER_SEC": 10,      # v4.645 : 20 -> 10 s (un flash de quelques secondes ne doit pas passer inapercu)
     # Delai max (s) tolere pour un appel reseau de recuperation des prix
     # (get_prices). Au-dela, l appel est ABANDONNE (thread daemon laisse
     # tourner en arriere-plan) plutot que de geler tout le cycle indefiniment
@@ -2183,6 +2183,70 @@ def format_price_hl(price, sz_decimals, is_spot=False):
     quantizer = Decimal(1).scaleb(final_exp)
     return float(d.quantize(quantizer, rounding=ROUND_DOWN))
 
+# v4.645 — DIAGNOSTIC WEBSOCKET : le SDK ne journalise ni la fermeture ni les erreurs de la connexion et ne se reconnecte jamais.
+# On branche ici des gestionnaires de fermeture / erreur et on chronometre le traitement de chaque message (aucun effet sur le trading).
+_WS_DIAG = {"events": deque(maxlen=60), "seq": 0, "gen": 0, "closed_at": None, "opened_at": None, "msgs": 0, "slow": 0, "max_ms": 0.0, "sum_ms": 0.0, "last_msg": None}
+
+
+def _ws_diag_event(kind, text):
+    _WS_DIAG["seq"] += 1
+    _WS_DIAG["events"].append({"seq": _WS_DIAG["seq"], "ts": time.time(), "kind": kind, "text": text})
+
+
+def _ws_install_diag(info):
+    """Branche fermeture / erreur / chronometrage sur le WebSocketApp du SDK. Ne leve jamais."""
+    try:
+        mgr = getattr(info, "ws_manager", None)
+        if mgr is None:
+            return
+        gen = _WS_DIAG["gen"] = _WS_DIAG["gen"] + 1
+        _WS_DIAG["closed_at"] = None
+        _WS_DIAG["opened_at"] = time.time()
+        _WS_DIAG["msgs"] = 0; _WS_DIAG["slow"] = 0; _WS_DIAG["max_ms"] = 0.0; _WS_DIAG["sum_ms"] = 0.0
+        ws = mgr.ws
+        orig = mgr.on_message
+
+        def on_message(_ws, message):
+            t0 = time.perf_counter()
+            try:
+                orig(_ws, message)
+            finally:
+                if _WS_DIAG["gen"] == gen:
+                    ms = (time.perf_counter() - t0) * 1000.0
+                    _WS_DIAG["msgs"] += 1
+                    _WS_DIAG["sum_ms"] += ms
+                    _WS_DIAG["last_msg"] = time.time()
+                    if ms > _WS_DIAG["max_ms"]:
+                        _WS_DIAG["max_ms"] = ms
+                    if ms > 200:
+                        _WS_DIAG["slow"] += 1
+
+        def on_close(_ws, code=None, msg=None):
+            if _WS_DIAG["gen"] == gen:
+                _WS_DIAG["closed_at"] = time.time()
+                up = time.time() - (_WS_DIAG["opened_at"] or time.time())
+                _ws_diag_event("close", f"connexion fermee (code {code}, {msg or 'sans message'}) apres {up:.0f}s ; {_WS_DIAG['msgs']} messages, traitement max {_WS_DIAG['max_ms']:.0f} ms, {_WS_DIAG['slow']} messages > 200 ms")
+
+        def on_error(_ws, err):
+            if _WS_DIAG["gen"] == gen:
+                _ws_diag_event("error", f"{type(err).__name__}: {err}")
+
+        ws.on_message = on_message
+        ws.on_close = on_close
+        ws.on_error = on_error
+    except Exception:
+        pass
+
+
+def _ws_stop_info(info):
+    """Ferme proprement l ancienne connexion (sinon elle reste ouverte : limite de connexions par IP cote Hyperliquid)."""
+    try:
+        if info is not None and getattr(info, "ws_manager", None) is not None:
+            info.ws_manager.stop()
+    except Exception:
+        pass
+
+
 def connect_hyperliquid(private_key, wallet_address):
     """Retourne (info, exchange, error_detail). error_detail est None en cas
     de succes, sinon un message texte precis (type + message de l exception)
@@ -2209,6 +2273,7 @@ def connect_hyperliquid(private_key, wallet_address):
         except Exception as e_dex:
             print(f"[connect_hyperliquid] Init multi-DEX {HL_PERP_DEXS} impossible ({e_dex}) — repli DEX natif seul (forex live indisponible).")
             info = Info(constants.MAINNET_API_URL, skip_ws=False)
+        _ws_install_diag(info)      # v4.645
         # v4.99 — FIX BUG CRITIQUE : wallet_address est un compte NORMAL,
         # pas un vault Hyperliquid (fonctionnalite distincte, pools de fonds
         # partages) — le passer en tant que vault_address causait un rejet
@@ -4716,6 +4781,7 @@ class BotEngine:
             "in_hours": is_trading_hours(self.cfg),
             "ws_connected": self.info is not None,
             "ws_healthy": self._is_ws_healthy(),
+            "ws_diag": self.ws_diag(),
             "h24": {"trades": h24_trades, "pnl": h24_pnl, "win_rate": h24_wr},
             "states": {
                 sym: {
@@ -7548,7 +7614,9 @@ class BotEngine:
     def _is_ws_healthy(self):
         """True si le WebSocket est abonne ET a recu un tick recemment
         (moins de WS_STALE_AFTER_SEC secondes)."""
-        stale_after = self.cfg.get("WS_STALE_AFTER_SEC", 20)
+        stale_after = self.cfg.get("WS_STALE_AFTER_SEC", 10)
+        if _WS_DIAG.get("closed_at") is not None:      # v4.645 : le SDK a signale la fermeture : pas la peine d attendre le delai
+            return False
         return (
             self._ws_subscribed
             and self._last_ws_tick is not None
@@ -7773,7 +7841,47 @@ class BotEngine:
         except Exception as e:
             print(f"[ASSET-WIN-RATE] Erreur rafraichissement : {e} — cache precedent conserve.")
 
+    def ws_diag(self):
+        """v4.645 : etat du WebSocket (lecture seule) : age de la connexion, messages, temps de traitement, dernieres coupures."""
+        try:
+            n = _WS_DIAG["msgs"]
+            now = time.time()
+            return {"gen": _WS_DIAG["gen"], "age_s": round(now - _WS_DIAG["opened_at"]) if _WS_DIAG["opened_at"] else None,
+                    "msgs": n, "moy_ms": round(_WS_DIAG["sum_ms"] / n, 2) if n else None, "max_ms": round(_WS_DIAG["max_ms"], 1), "lents_200ms": _WS_DIAG["slow"],
+                    "dernier_msg_il_y_a_s": round(now - _WS_DIAG["last_msg"], 1) if _WS_DIAG["last_msg"] else None,
+                    "reconnexions": getattr(self, "_ws_reconn_ok", 0), "echecs": getattr(self, "_ws_reconn_fail", 0),
+                    "evenements": [{"t": e["ts"], "kind": e["kind"], "text": e["text"]} for e in list(_WS_DIAG["events"])[-8:]]}
+        except Exception:
+            return {}
+
+    def _start_ws_watchdog(self):
+        """v4.645 : veille dediee (toutes les 2 s), independante du cycle de 10 s, qui bloque parfois sur le reseau : detection et reconnexion plus rapides."""
+        if getattr(self, "_ws_watchdog_started", False):
+            return
+        self._ws_watchdog_started = True
+
+        def _loop():
+            while True:
+                time.sleep(2)
+                try:
+                    self._check_ws_health_alert()
+                except Exception:
+                    pass
+        threading.Thread(target=_loop, name="ws-watchdog", daemon=True).start()
+
     def _check_ws_health_alert(self):
+        """Verrouille l appel (cycle + veille) : un seul controle a la fois, jamais deux reconnexions en parallele."""
+        lock = getattr(self, "_ws_check_lock", None)
+        if lock is None:
+            lock = self._ws_check_lock = threading.Lock()
+        if not lock.acquire(blocking=False):
+            return
+        try:
+            self._ws_check_impl()
+        finally:
+            lock.release()
+
+    def _ws_check_impl(self):
         """ALARME WebSocket — appelee une fois par cycle depuis _run.
         Detecte les TRANSITIONS de sante (sain -> defaillant, defaillant ->
         retabli) et emet un log bien visible a chaque changement d etat
@@ -7816,9 +7924,21 @@ class BotEngine:
             self._ws_unhealthy_since = None
             self._ws_fresh_collection_forced = False
 
+        try:      # v4.645 : coupures signalees par le SDK, inscrites au journal (cause = code / message de fermeture)
+            seen = getattr(self, "_ws_ev_seen", 0)
+            for e in list(_WS_DIAG["events"]):
+                if e["seq"] > seen:
+                    self._ws_ev_seen = e["seq"]
+                    self.emit("log", {"msg": f"🔌 WebSocket : {e['text']}", "level": "warn"})
+        except Exception:
+            pass
+        if healthy:
+            self._ws_retry_n = 0
         if not healthy:
-            if self._last_ws_reconnect_attempt is None or (now_ts - self._last_ws_reconnect_attempt) >= 60:
+            _delay = min(60, 3 * (2 ** int(getattr(self, "_ws_retry_n", 0))))      # v4.645 : 3, 6, 12, 24, 48, 60 s (avant : 60 s fixes)
+            if self._last_ws_reconnect_attempt is None or (now_ts - self._last_ws_reconnect_attempt) >= _delay:
                 self._last_ws_reconnect_attempt = now_ts
+                self._ws_retry_n = int(getattr(self, "_ws_retry_n", 0)) + 1
                 try:
                     # v3.2 — FIX : un simple re-abonnement (self.info.subscribe)
                     # sur le MEME objet Info ne recree pas de connexion
@@ -7830,8 +7950,11 @@ class BotEngine:
                     new_info, new_exchange, conn_error = connect_hyperliquid(cfg["PRIVATE_KEY"], cfg["WALLET_ADDRESS"])
                     if conn_error:
                         raise RuntimeError(conn_error)
+                    _old_info = self.info
                     self.info = new_info
                     self.exchange = new_exchange
+                    threading.Thread(target=_ws_stop_info, args=(_old_info,), daemon=True).start()      # v4.645 : ferme l ancienne connexion (elle restait ouverte)
+                    self._ws_reconn_ok = getattr(self, "_ws_reconn_ok", 0) + 1
                     self.info.subscribe({"type": "allMids"}, self._on_ws_allmids)
                     try:
                         self.info.subscribe({"type": "allMids", "dex": "xyz"}, self._on_ws_allmids_forex)
@@ -7850,7 +7973,8 @@ class BotEngine:
                     self.emit("log", {"msg": msg, "level": "warn"})
                     self.emit("ws_event", {"kind": "reconnect_success", "message": msg})
                 except Exception as e:
-                    msg = f"🔄 Echec de la reconnexion WebSocket : {e} — nouvelle tentative dans 60s."
+                    self._ws_reconn_fail = getattr(self, "_ws_reconn_fail", 0) + 1
+                    msg = f"🔄 Echec de la reconnexion WebSocket : {e} — nouvelle tentative dans {min(60, 3 * (2 ** int(getattr(self, '_ws_retry_n', 0))))}s."
                     self.emit("log", {"msg": msg, "level": "warn"})
                     self.emit("ws_event", {"kind": "reconnect_failed", "message": msg})
 
@@ -8232,6 +8356,7 @@ class BotEngine:
             try:
                 self.cycle += 1
                 self._cy_begin()      # v4.580 : mesure de la duree de chaque etape du cycle (diagnostic seulement)
+                self._start_ws_watchdog()      # v4.645
                 self._check_ws_health_alert()
                 self._cy_mark("alerte WebSocket")
                 self._refresh_funding_rates_if_due()  # v4.33
