@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.650";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.651";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1275,6 +1275,20 @@ function ScalpPanel({ token }) {
   const [cdlTf, setCdlTf] = useState("1h");
   const [cdlDays, setCdlDays] = useState(60);
   const [cdlBusy, setCdlBusy] = useState(false);
+  const [fiche, setFiche] = useState({open:false, list:[], sel:"", data:null, busy:false, err:""});      // v4.651 : fiche actif (lecture seule)
+  const ficheOpen = async () => {
+    if (fiche.open) { setFiche(f=>({...f, open:false})); return; }
+    setFiche(f=>({...f, open:true}));
+    if (!fiche.list.length) {
+      try { const r = await apiCall("/api/actif/liste","GET",null,token); setFiche(f=>({...f, list:r.actifs||[], sel:f.sel||(r.actifs||[])[0]||""})); } catch(e) { setFiche(f=>({...f, err:e.message})); }
+    }
+  };
+  const ficheGo = async () => {
+    if (!fiche.sel) return;
+    setFiche(f=>({...f, busy:true, err:"", data:null}));
+    try { const r = await apiCall("/api/actif/fiche?ticker="+encodeURIComponent(fiche.sel),"GET",null,token); setFiche(f=>({...f, data:r, busy:false})); }
+    catch(e) { setFiche(f=>({...f, busy:false, err:e.message})); }
+  };
   const [suivi, setSuivi] = useState(null);
   const [suiviBusy, setSuiviBusy] = useState(false);
   const loadSuivi = async () => {      // v4.640 : resultat par actif (lecture seule)
@@ -1604,6 +1618,41 @@ function ScalpPanel({ token }) {
               </tr>)}
             </tbody></table></div>}
             {ichi && Object.keys(ichi.errors||{}).length>0 && <div style={{color:"#f87171"}}>Sans données : {Object.entries(ichi.errors).map(([k,v])=>k+" ("+v+")").join(", ")}</div>}
+          </div>
+          <div style={{fontSize:11,color:"#cbd5e1",marginBottom:12,lineHeight:1.5}}>
+            <div style={{...MT.title}}>🔎 FICHE ACTIF (LECTURE SEULE)</div>
+            <div style={{color:"#64748b"}}>Choisis un actif : tendance (haussière / baissière), support, résistance, position par rapport au nuage Ichimoku, RSI, ATR — M15, H1, H4 et Daily. Pour décider à la main ; le bot n'en tient aucun compte.</div>
+            <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginTop:4}}>
+              <button style={MT.btn("#fbbf24")} onClick={ficheOpen}>{fiche.open ? "▲ Fermer la fiche" : "🔎 Fiche actif"}</button>
+              {fiche.open && <select value={fiche.sel} onChange={e=>setFiche(f=>({...f, sel:e.target.value}))} style={{background:"#0f172a",color:"#e2e8f0",border:"1px solid #334155",borderRadius:6,padding:"6px 8px",fontSize:12}}>
+                {fiche.list.map(a=><option key={a} value={a}>{a}</option>)}
+              </select>}
+              {fiche.open && <button style={MT.btn("#4ade80")} disabled={fiche.busy||!fiche.sel} onClick={ficheGo}>{fiche.busy ? "Analyse…" : "Analyser"}</button>}
+            </div>
+            {fiche.open && fiche.err && <div style={{color:"#f87171",marginTop:4}}>{fiche.err}</div>}
+            {fiche.open && fiche.data && (() => { const d = fiche.data; const col = v => v==="haussiere"?"#4ade80":v==="baissiere"?"#f87171":"#94a3b8";
+              const nuCol = p => p===1?"#4ade80":p===-1?"#f87171":"#fbbf24";
+              const fx = v => v==null ? "—" : (typeof v==="number" ? String(v) : v);
+              return <div style={{marginTop:8}}>
+                <div style={{fontWeight:700,color:"#e2e8f0",fontSize:13}}>{d.ticker} · {d.prix}</div>
+                <div>{d.variation && d.variation.h24_pct!=null && <span>24 h : <b style={{color:d.variation.h24_pct>=0?"#4ade80":"#f87171"}}>{d.variation.h24_pct>=0?"+":""}{d.variation.h24_pct} %</b> · </span>}{d.variation && d.variation.j7_pct!=null && <span>7 j : <b style={{color:d.variation.j7_pct>=0?"#4ade80":"#f87171"}}>{d.variation.j7_pct>=0?"+":""}{d.variation.j7_pct} %</b> · </span>}{d.variation && d.variation.haut_24h!=null && <span>haut / bas 24 h : {d.variation.haut_24h} / {d.variation.bas_24h}</span>}</div>
+                <div style={{marginTop:2,color:"#fbbf24",fontWeight:700}}>{d.verdict}</div>
+                {d.flux && <div style={{color:"#94a3b8"}}>🌊 {d.flux}</div>}
+                {["d1","h4","h1","m15"].map(k=>{ const x=(d.tfs||{})[k]; if(!x) return null; const n=x.nuage||{};
+                  return <div key={k} style={{marginTop:8,padding:"6px 8px",border:"1px solid #1e293b",borderRadius:8}}>
+                    <div style={{fontWeight:700,color:"#e2e8f0"}}>{x.label} — <span style={{color:col(x.tendance)}}>{x.tendance==="haussiere"?"HAUSSIÈRE":x.tendance==="baissiere"?"BAISSIÈRE":x.tendance==="neutre"?"neutre":"inconnue"}</span>{x.tendance_base && <span style={{color:"#64748b",fontWeight:400}}> ({x.tendance_base}, {x.bougies} bougies)</span>}</div>
+                    {x.erreur ? <div style={{color:"#f87171"}}>{x.erreur}</div> : <div>
+                      <div>Support : {x.support ? <span><b style={{color:"#4ade80"}}>{x.support.bas}–{x.support.haut}</b> ({x.support.dist_pct} %, {x.support.contacts} contact{x.support.contacts>1?"s":""})</span> : "aucun"}</div>
+                      <div>Résistance : {x.resistance ? <span><b style={{color:"#f87171"}}>{x.resistance.bas}–{x.resistance.haut}</b> (+{x.resistance.dist_pct} %, {x.resistance.contacts} contact{x.resistance.contacts>1?"s":""})</span> : "aucune"}</div>
+                      {x.dans_zone && <div style={{color:"#fbbf24"}}>Prix dans une zone clé</div>}
+                      {n.position && <div>Nuage : <b style={{color:nuCol(n.pos)}}>{n.position}</b>{n.dist_pct ? ` (${n.dist_pct} % du bord)` : ""} · nuage {n.couleur||"—"} · épaisseur {fx(n.epaisseur_pct)} %</div>}
+                      {n.futur && <div>Nuage futur : {n.futur} ({n.futur_couleur||"—"})</div>}
+                      {n.position && <div>Tenkan/Kijun : {n.tenkan_vs_kijun_pct>0?"Tenkan au-dessus":"Tenkan en dessous"} ({fx(n.tenkan_vs_kijun_pct)} %) · prix vs Kijun {fx(n.prix_vs_kijun_pct)} % · Chikou {fx(n.chikou_pct)} % · lecture : <b>{n.lecture||"—"}</b></div>}
+                      <div style={{color:"#94a3b8"}}>RSI {fx(x.rsi)} · ATR {fx(x.atr_pct)} % · EMA {fx(x.ema_rapide)} / {fx(x.ema_lente)}</div>
+                    </div>}
+                  </div>; })}
+                <div style={{marginTop:6,color:"#64748b"}}>{d.avertissement}</div>
+              </div>; })()}
           </div>
           <div style={{fontSize:11,color:"#cbd5e1",marginBottom:12,lineHeight:1.5}}>
             <div style={{...MT.title}}>SUIVI PAR ACTIF (PAPER, LECTURE SEULE)</div>

@@ -2677,3 +2677,11 @@ Demande : savoir que les situations de marché corrélé sont bien captées par 
 - Aucun effet sur le trading. Réglage : `SCALP_RADAR_ON` (1 / 0).
 - À lire à ≥ 20 grappes : les actifs non pris (filtre H4/H1, alourdissement, etc.) auraient-ils rapporté plus ou moins que les pris ? Seulement alors on pourra discuter d'un assouplissement.
 - Contient aussi la v4.649 (alourdissement SOL / LINK / TAO couvrant la continuation).
+
+## v4.651 — FICHE ACTIF (lecture seule) : tendance, support / résistance, nuage Ichimoku
+
+Demande : un bouton qui permet de choisir un actif et donne tendances (haussière / baissière), résistance, support, position par rapport au nuage, pour décider à la main. Aucun effet sur le bot.
+
+- Panneau Scalp, carte « 🔎 FICHE ACTIF » (au-dessus de « SUIVI PAR ACTIF ») : bouton « 🔎 Fiche actif » → liste déroulante (PAXG, BTC, puis les actifs suivis) → « Analyser ».
+- `GET /api/actif/liste` et `GET /api/actif/fiche?ticker=…` : bougies CLOTUREES Hyperliquid (4 appels `candleSnapshot` : M15, H1, H4, Daily ; cache 60 s). Par cadre de temps : tendance (EMA50 / EMA200, repli EMA20 / EMA50 si moins de 200 bougies, base affichée), support et résistance les plus proches (zones de pivots du Top-Down, avec distance en % et nombre de contacts), prix « dans une zone clé », nuage Ichimoku (au-dessus / dans / sous, distance au bord, épaisseur, couleur, nuage futur), Tenkan / Kijun, Chikou, lecture synthétique, RSI 14, ATR %, EMA. Plus : variation 24 h / 7 j, haut / bas 24 h, flux d'achats des 10 dernières minutes, verdict d'alignement des tendances.
+- Les zones et l'Ichimoku réutilisent `mtf_analysis` (mêmes calculs que le Top-Down et l'Ichimoku du Scalp).

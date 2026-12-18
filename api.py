@@ -3610,6 +3610,168 @@ def ichimoku_etat(tickers: str = "", email: str = Depends(require_user)):
     return {"ts": now_ms, "tfs": [k for _, k, _ in _ICHI_TFS], "assets": out, "errors": errors, "version": be.BOT_VERSION}
 
 
+# ───────────────────── v4.651 — FICHE ACTIF (LECTURE SEULE) ─────────────────────
+_FICHE_TFS = (("15m", "m15", 220, "M15"), ("1h", "h1", 260, "H1"), ("4h", "h4", 260, "H4"), ("1d", "d1", 260, "Daily"))
+_FICHE_CACHE = {}
+
+
+def _fiche_rsi(cs, n=14):
+    cl = [c["c"] for c in cs]
+    if len(cl) < n + 2:
+        return None
+    g = l = 0.0
+    for i in range(1, n + 1):
+        d = cl[i] - cl[i - 1]
+        g += max(d, 0)
+        l += max(-d, 0)
+    g, l = g / n, l / n
+    for i in range(n + 1, len(cl)):
+        d = cl[i] - cl[i - 1]
+        g = (g * (n - 1) + max(d, 0)) / n
+        l = (l * (n - 1) + max(-d, 0)) / n
+    return round(100 - 100 / (1 + g / l), 1) if l > 0 else 100.0
+
+
+def _fiche_tf(cs, price, label):
+    """Lecture d un cadre de temps a partir de bougies CLOTUREES (aucune donnee future)."""
+    import mtf_analysis as _mtf
+    out = {"label": label, "bougies": len(cs)}
+    if len(cs) < 30:
+        out["erreur"] = "historique insuffisant"
+        return out
+    closes = [c["c"] for c in cs]
+    tr, ef, es = _mtf.trend(cs, 50, 200)
+    base = "EMA50 / EMA200"
+    if tr == "inconnue":                       # actif recent : pas assez de bougies pour l EMA200
+        tr, ef, es = _mtf.trend(cs, 20, 50)
+        base = "EMA20 / EMA50"
+    out["tendance"] = tr
+    out["tendance_base"] = base if tr != "inconnue" else None
+    out["ema_rapide"], out["ema_lente"] = (round(ef, 6) if ef else None), (round(es, 6) if es else None)
+    a = _mtf.atr(cs[-60:]) or 0
+    out["atr_pct"] = round(a / price * 100, 3) if price and a else None
+    out["rsi"] = _fiche_rsi(cs)
+    try:
+        zones = _mtf.find_zones(cs, pivot=2, lookback=120, merge_atr=0.6)
+        sup, res = _mtf.nearest_zones(zones, price)
+        def zj(z, sens):
+            if not z:
+                return None
+            edge = z["high"] if sens == "sup" else z["low"]
+            return {"bas": round(z["low"], 6), "haut": round(z["high"], 6), "contacts": z["touches"], "dist_pct": round((edge / price - 1) * 100, 2)}
+        out["support"], out["resistance"] = zj(sup, "sup"), zj(res, "res")
+        out["dans_zone"] = bool(sup and res and sup is res) or bool(sup and sup["low"] <= price <= sup["high"]) or bool(res and res["low"] <= price <= res["high"])
+    except Exception:
+        out["support"] = out["resistance"] = None
+    try:
+        f = _mtf.ichimoku_features(cs, price)
+        if f:
+            pos = f.get("nuage_pos")
+            out["nuage"] = {"position": {1: "au-dessus du nuage", 0: "DANS le nuage", -1: "sous le nuage"}.get(pos), "pos": pos, "dist_pct": f.get("nuage_dist_pct"),
+                            "epaisseur_pct": f.get("nuage_epais_pct"), "couleur": {1: "haussier (vert)", -1: "baissier (rouge)"}.get(f.get("nuage_couleur")),
+                            "futur": {1: "au-dessus du nuage futur", 0: "dans le nuage futur", -1: "sous le nuage futur"}.get(f.get("nuage_proj_pos")),
+                            "futur_couleur": {1: "haussier", -1: "baissier"}.get(f.get("nuage_proj_couleur")),
+                            "prix_vs_kijun_pct": f.get("p_kijun_pct"), "prix_vs_tenkan_pct": f.get("p_tenkan_pct"), "tenkan_vs_kijun_pct": f.get("tk_pct"),
+                            "chikou_pct": f.get("chikou_pct"), "lecture": (_mtf.ichimoku_lecture(f) or {}).get("lecture")}
+    except Exception:
+        pass
+    try:
+        out["haut_bas"] = {"haut_20": round(max(c["h"] for c in cs[-20:]), 6), "bas_20": round(min(c["l"] for c in cs[-20:]), 6)}
+    except Exception:
+        pass
+    return out
+
+
+@app.get("/api/actif/liste")
+def actif_liste(email: str = Depends(require_user)):
+    """v4.651 : actifs proposes dans la fiche actif (PAXG, BTC, puis les actifs suivis)."""
+    seen, out = set(), []
+    for x in ["PAXG", "BTC"] + sorted({be.ticker_from_slot_key(x) for x in bot.cfg.get("SYMBOLS", [])}):
+        x = x if ":" in x else x.upper()
+        if x not in seen:
+            seen.add(x)
+            out.append(x)
+    return {"actifs": out}
+
+
+@app.get("/api/actif/fiche")
+def actif_fiche(ticker: str, email: str = Depends(require_user)):
+    """v4.651 : FICHE ACTIF (LECTURE SEULE, aucun ordre, aucune regle) pour decider a la main : par cadre de temps (M15, H1, H4, Daily) la tendance (haussiere / baissiere / neutre),
+    le support et la resistance les plus proches (zones de pivots), la position du prix par rapport au nuage Ichimoku (au-dessus / dans / sous), Tenkan / Kijun / Chikou, RSI et ATR ;
+    plus la variation sur 24 h / 7 j et le flux d achats recent. Bougies cloturees uniquement. Mise en cache 60 s."""
+    import time as _t
+    if bot.info is None:
+        raise HTTPException(status_code=503, detail="Connexion Hyperliquid indisponible")
+    t = (ticker or "").strip()
+    t = t if ":" in t else t.upper()
+    if not t or len(t) > 24:
+        raise HTTPException(status_code=400, detail="Actif invalide")
+    hit = _FICHE_CACHE.get(t)
+    if hit and _t.time() - hit[0] < 60:
+        return hit[1]
+    now_ms = int(_t.time() * 1000)
+    px = (getattr(bot, "all_mids", None) or {}).get(t)
+    try:
+        px = float(px) if px else None
+    except Exception:
+        px = None
+    tfs, errors, candles = {}, {}, {}
+    for tf, key, cnt, label in _FICHE_TFS:
+        try:
+            step = _CANDLE_MS[tf]
+            end = (now_ms // step) * step
+            raw = bot.info.post("/info", {"type": "candleSnapshot", "req": {"coin": t, "interval": tf, "startTime": int(end - (cnt + 2) * step), "endTime": now_ms}})
+            cs = [{"t": int(c["t"]), "o": float(c["o"]), "h": float(c["h"]), "l": float(c["l"]), "c": float(c["c"])} for c in (raw or []) if int(c["t"]) < end][-cnt:]
+            candles[key] = cs
+            if px is None and cs and key == "m15":
+                px = cs[-1]["c"]
+        except Exception as e:
+            errors[key] = f"{type(e).__name__}"
+        _t.sleep(0.08)
+    if not px:
+        raise HTTPException(status_code=404, detail=f"Aucun prix / aucune bougie pour {t}")
+    for tf, key, cnt, label in _FICHE_TFS:
+        if key in candles:
+            tfs[key] = _fiche_tf(candles[key], px, label)
+        else:
+            tfs[key] = {"label": label, "erreur": errors.get(key, "indisponible")}
+    var = {}
+    try:
+        h1 = candles.get("h1") or []
+        if len(h1) >= 25:
+            var["h24_pct"] = round((px / h1[-25]["c"] - 1) * 100, 2)
+            w = h1[-24:]
+            var["haut_24h"], var["bas_24h"] = round(max(c["h"] for c in w), 6), round(min(c["l"] for c in w), 6)
+        h4 = candles.get("h4") or []
+        if len(h4) >= 43:
+            var["j7_pct"] = round((px / h4[-43]["c"] - 1) * 100, 2)
+    except Exception:
+        pass
+    flux = None
+    try:
+        flux = bot.manual.scalp.flow_line(t, 10)
+    except Exception:
+        pass
+    tend = {k: (v.get("tendance") if isinstance(v, dict) else None) for k, v in tfs.items()}
+    ups = sum(1 for v in tend.values() if v == "haussiere")
+    dns = sum(1 for v in tend.values() if v == "baissiere")
+    ich = {k: ((v.get("nuage") or {}).get("pos") if isinstance(v, dict) else None) for k, v in tfs.items()}
+    if ups >= 3 and dns == 0:
+        verdict = "Tendances alignées à la HAUSSE"
+    elif dns >= 3 and ups == 0:
+        verdict = "Tendances alignées à la BAISSE"
+    elif ups and dns:
+        verdict = "Tendances CONTRAIRES entre cadres de temps (prudence)"
+    else:
+        verdict = "Pas de tendance nette"
+    res = {"ticker": t, "prix": px, "variation": var, "flux": flux, "tfs": tfs, "verdict": verdict,
+           "ichimoku_resume": {k: {1: "au-dessus", 0: "dans", -1: "sous"}.get(v) for k, v in ich.items()},
+           "erreurs": errors or None, "ts": now_ms, "version": be.BOT_VERSION,
+           "avertissement": "Lecture de données publiques, aucune consigne de trading ; le bot n'en tient aucun compte."}
+    _FICHE_CACHE[t] = (_t.time(), res)
+    return res
+
+
 @app.get("/api/candles/export")
 def candles_export(tickers: str, tf: str = "1h", days: int = 30, email: str = Depends(require_user)):
     """v4.597 : EXPORT DE BOUGIES EN LECTURE SEULE (aucun ordre, aucune regle) pour rejouer les signaux avec l ordre exact des mouvements.
