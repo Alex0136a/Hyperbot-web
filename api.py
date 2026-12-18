@@ -1304,6 +1304,9 @@ ADVANCED_SETTINGS = {
     "TRENDF_BE_ARM_PCT":        {"label": "Tendance - point d'equilibre : des que le gain maximal atteint N % du prix, le stop remonte au prix d'entree (0 = desactive)", "default": 3.0},
     "TRENDF_TRAIL_ARM_PCT":     {"label": "Tendance - suiveur serre : des que le gain maximal atteint N % du prix, le stop suit le meilleur prix de pres (0 = desactive)", "default": 8.0},
     "TRENDF_TRAIL_TOL_PCT":     {"label": "Tendance - suiveur serre : tolerance en % du prix d'entree sous le meilleur prix (ex. 1)", "default": 1.0},
+    "SCALP_ENTRY_GATE_ON":      {"label": "Scalp - entree quand (v4.638), SHORTS seulement : Kijun M5 qui descend et pas d egaux hauts M15 proches (1 = actif, 0 = desactive)", "default": 1},
+    "SCALP_GATE_KIJUN_MAX":     {"label": "Scalp - entree quand : pente maximale de la Kijun M5 (en % du prix sur 5 bougies) pour prendre un short", "default": -0.26},
+    "SCALP_GATE_EQH_MIN_PCT":   {"label": "Scalp - entree quand : distance minimale (%) aux egaux hauts M15 au-dessus du prix pour prendre un short", "default": 2.0},
     "TRENDF_LOCK2_ARM_PCT":     {"label": "Tendance - verrou de pic (v4.634) : des que le gain maximal atteint N % du prix, le stop garde une part de ce gain (0 = desactive)", "default": 6.0},
     "TRENDF_LOCK2_FRAC":        {"label": "Tendance - verrou de pic : part du gain maximal protegee (ex. 0.7 = 70 %)", "default": 0.7},
     # v4.353 — scalp Forex (sous-mode du Forex, PAPER uniquement)
@@ -1688,6 +1691,12 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 5 et 100 %"
     if key in ("TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT") and not 0 <= value <= 50:
         return False, "entre 0 et 50 % (0 = desactive)"
+    if key == "SCALP_ENTRY_GATE_ON" and value not in (0, 1):
+        return False, "0 ou 1"
+    if key == "SCALP_GATE_KIJUN_MAX" and not (-5 <= value <= 0):
+        return False, "entre -5 et 0"
+    if key == "SCALP_GATE_EQH_MIN_PCT" and not (0 <= value <= 10):
+        return False, "entre 0 et 10 %"
     if key == "TRENDF_LOCK2_ARM_PCT" and not (value == 0 or 1 <= value <= 50):
         return False, "0 (desactive) ou entre 1 et 50 %"
     if key == "TRENDF_LOCK2_FRAC" and not 0.1 <= value <= 0.95:
@@ -2747,6 +2756,8 @@ def _tests_registry():
     t633 = _loc_ts(2026, 12, 15, 19, 30)
     t634 = _loc_ts(2026, 12, 16, 18, 30)
     t635 = _loc_ts(2026, 12, 16, 22, 30)
+    t637 = _loc_ts(2026, 12, 17, 21, 30)
+    t638 = _loc_ts(2026, 12, 17, 21, 30)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and t620 <= (_iso_ts(h.get("opened_at")) or 0) < t628,
@@ -2799,6 +2810,16 @@ def _tests_registry():
          "filtre": None, "hyp": "Dès +6 % de pic de prix, garder 70 % du pic protège les gains dans la zone 6 à 8 % (où le suiveur serré n'est pas armé) sans couper les tendances qui continuent. Choix de l'utilisateur ; non décidé par le rejeu.",
          "ref": "Rejeu 32 trades Tendance (BTC, ETH, TAO, SUI, shorts, baisse de 7 semaines ; exploratoire) : 70 % dès 6 % = +0,14 point par trade, 1 seul trade concerné ; 70 % dès 5 % = −0,47 point (7 trades, 5 pires). Deux cas ETH observés en direct (pic 6,64 % et 6,29 %) avec 0,64 % puis 0,29 % de gain garanti.",
          "juge": "≥ 40 trades ouverts après le dépôt, par sens et par vague ; compter les trades dont le pic dépasse 6 % (motif « verrou 70 % du pic »), le gain obtenu et le pic atteint ensuite (les trades coupés auraient-ils continué ?). Annulation : TRENDF_LOCK2_ARM_PCT = 0.", "extras": []},
+        {"id": "scalp_gate_short", "nom": "Scalp — « entrée quand » des shorts : Kijun M5 qui descend (≤ −0,26 %) et pas d'égaux hauts M15 à moins de 2 % au-dessus", "version": "v4.638", "depuis": t638, "cible": 40, "source": "manual",
+         "filtre": lambda h: _is_scalp_row(h) and str(h.get("direction") or "").lower() == "short" and (h.get("scalp") or {}).get("gate") is not None and (_iso_ts(h.get("opened_at")) or 0) >= t638,
+         "hyp": "En paper, les shorts Scalp pris seulement quand la Kijun M5 descend nettement et qu'aucune zone de liquidité (égaux hauts M15) n'est proche au-dessus font un meilleur résultat par trade que l'ensemble des shorts, sans tomber sous 3 trades par jour.",
+         "ref": "Historique 17/11–16/12 (exploratoire, seuils tirés de ces données) : 521 shorts, 50 % de gagnants, brut +0,018 %, net −33,8 $ ; avec les deux conditions : 160 trades (5,2 par jour), 57 % de gagnants, brut +0,171 %, net +11,7 $ (moitiés +0,193 / +0,154).",
+         "juge": "≥ 40 shorts pris après le dépôt, par vague : gagnants, brut par trade, net, trades par jour ; comparer aux signaux écartés (motif « e_gate », résultat à 60 min). Si moins de 3 trades par jour sans amélioration, assouplir (seuils SCALP_GATE_KIJUN_MAX / SCALP_GATE_EQH_MIN_PCT). Longs non touchés.", "extras": ["scalp.gate.", "scalp.kind"]},
+        {"id": "scalp_entree", "nom": "Scalp — l'entrée : géométrie A / B / C, chemin déjà fait, microstructure (flux, carnet, FVG, sessions, macro)", "version": "v4.637", "depuis": t637, "cible": 200, "source": "manual",
+         "filtre": lambda h: _is_scalp_row(h) and bool((h.get("scalp") or {}).get("geo") or (h.get("scalp") or {}).get("mi")) and (_iso_ts(h.get("opened_at")) or 0) >= t637,
+         "hyp": "Les scalps perdants sont des entrées « en poursuite » : le prix a déjà fait un long chemin dans le sens du trade (run1h / run3h grands), le point C est loin du bord d'invalidation (pos_c élevée) et le stop est minuscule face au bruit. Mesure seule.",
+         "ref": "5 jours (12–17/12, 44 trades) : 39 trades sur 44 en « continuation » (46 % de gagnants) ; 21 stops dont 7 jamais en gain (pic < 0,1) et seulement 2 au-dessus de +0,3 ; 40 trades sur 44 avec stop < 1 ATR M15. Aucune référence pour run1h / pos_c / flux : exploratoire.",
+         "juge": "≥ 200 trades, par type de setup (continuation / rebond) et par sens, par vague ; une variable n'est retenue que si elle sépare dans les deux moitiés du temps. Colonnes sg_* (géométrie) et mi_s_* (microstructure) de l'historique.", "extras": ["scalp.geo.", "scalp.mi.", "scalp.kind"]},
         {"id": "micro_contexte", "nom": "Microstructure à l'ordre Auto zone (création + déclenchement) et à l'entrée Tendance — CVD, carnet, déplacement, FVG, sessions, macro", "version": "v4.635", "depuis": t635, "cible": 200, "source": "manual",
          "filtre": lambda h: bool((h.get("zone_order") or {}).get("mi_create") or (h.get("zone_order") or {}).get("mi_fire")) and (_iso_ts(h.get("opened_at")) or 0) >= t635,
          "hyp": "Un contexte de flux (CVD qui diverge du prix, carnet déséquilibré, déplacement récent, vide de juste valeur, ouverture de Londres / New York, annonce macro proche) sépare les trades gagnants des perdants mieux que le hasard. MESURE SEULE : aucune règle ne le lit.",

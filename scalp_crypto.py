@@ -12,6 +12,10 @@ zone suivante). NOTE NON CALIBREE sur des resultats : le paper sert justement a 
 Les trades sont ouverts par le moteur de trading manuel (strategie "scalp_crypto") : memes stops natifs, memes historiques,
 meme suivi des prix de sortie. Aucune logique n est partagee avec les autres modes automatiques.
 """
+try:
+    import micro_ctx      # v4.635 / v4.637 : microstructure et geometrie (mesure seule ; si le fichier manque, la mesure est absente)
+except Exception:
+    micro_ctx = None
 import json
 import re
 import threading
@@ -4219,9 +4223,47 @@ class ScalpEngine:
             return None
         return None
 
+    def _entry_gate(self, t, sig):
+        """v4.638 — « ENTREE QUAND » (SHORTS SEULEMENT) : un short Scalp n est pris que si (1) la Kijun M5 descend nettement (pente <= SCALP_GATE_KIJUN_MAX, en % du prix sur 5 bougies)
+        et (2) aucun egal haut M15 ne se trouve a moins de SCALP_GATE_EQH_MIN_PCT % au-dessus du prix (zone de liquidite : le prix y retourne chasser les stops).
+        Les longs ne sont pas touches (trop peu de trades pour verifier un miroir). Donnee absente = on ne bloque pas (marque « sans donnee »).
+        Renvoie (motif ou None, mesures)."""
+        c = self.cfg
+        if not int(float(c.get("SCALP_ENTRY_GATE_ON", 1) or 0)) or sig.get("side") != "short":
+            return None, None
+        px = sig.get("price")
+        if not px:
+            return None, None
+        kmax = float(c.get("SCALP_GATE_KIJUN_MAX", -0.26))
+        emin = float(c.get("SCALP_GATE_EQH_MIN_PCT", 2.0))
+        fetch = lambda t_, tf_, n_: self.bot._mtf_candles(t_, tf_, n_, cache_only=True)
+        m = {"kijun": None, "eqh": None}
+        try:
+            f5 = mtf.ichimoku_features(fetch(t, "5m", 60) or [], px) or {}
+            m["kijun"] = f5.get("kijun_pente_pct")
+        except Exception:
+            pass
+        try:
+            l15 = mtf.liquidity_features(fetch(t, "15m", 60) or [], px) or {}
+            m["eqh"] = l15.get("eqh_dist_pct")          # None = aucun egal haut au-dessus
+            m["eqh_connu"] = bool(l15)
+        except Exception:
+            m["eqh_connu"] = False
+        if m["kijun"] is not None and m["kijun"] > kmax:
+            return f"entrée non prise : la Kijun M5 ne descend pas assez (pente {m['kijun']:+.3f} %, il faut <= {kmax:g} %)", m
+        if m.get("eqh") is not None and m["eqh"] < emin:
+            return f"entrée non prise : égaux hauts M15 à {m['eqh']:.2f} % au-dessus (zone de liquidité, il faut >= {emin:g} %)", m
+        return None, m
+
     def _take(self, t, sig):
         c = self.cfg
         mode = "live" if c.get("SCALP_MODE") == "live" else "paper"
+        why_gate, gate_m = self._entry_gate(t, sig)      # v4.638 : « entree quand » des shorts (paper et live, comme les autres filtres)
+        if why_gate:
+            self._ev("refus", t, f"{sig['kind']} {sig['side']} refusé : {why_gate}")
+            self._refus_note(t, sig, "e_gate")
+            return
+        sig["gate"] = gate_m
         why_macro = self.macro_block()      # v4.507 : pas de nouvelle entree autour d une annonce macro (paper et live, tous types, y compris la grappe)
         if why_macro:
             self._ev("refus", t, f"{sig['kind']} {sig['side']} refusé : {why_macro}")
@@ -4472,6 +4514,12 @@ class ScalpEngine:
             return
         self._cool[(t, mode)] = time.time() + float(c.get("SCALP_COOLDOWN_MIN", 30)) * 60
         self._opens.append((time.time(), sig["side"], mode, t))
+        try:      # v4.637 : microstructure + geometrie A/B/C a l entree Scalp (MESURE SEULE, aucune decision n en depend ; hors verrou : une requete carnet)
+            _c5 = self.bot._mtf_candles(t, "5m", 60, cache_only=True)
+            mi_s = micro_ctx.build(self.bot, t, price=sig.get("price"), with_l2=True, cache_only=True) if micro_ctx is not None else None
+            geo_s = micro_ctx.geo_scalp(sig["side"], sig.get("price"), params.get("sl_pct"), params.get("tp_pct"), sig.get("zone"), sig.get("level"), _c5) if micro_ctx is not None else None
+        except Exception:
+            mi_s, geo_s = None, None
         tobs, contra = self._trend_obs(t, sig.get("price")), self.contra_open(t, sig["side"], mode)      # v4.540 : observation (hors verrou : peut lire le reseau)
         try:      # v4.581 : Ichimoku M5 / M15 / H1 a l entree (MESURE SEULE, cache de bougies uniquement, aucune decision n en depend)
             ichi = mtf.ichimoku_obs(lambda t_, tf_, n_: self.bot._mtf_candles(t_, tf_, n_, cache_only=True), t, sig.get("price"))
@@ -4490,7 +4538,7 @@ class ScalpEngine:
             with self.manual.lock:
                 it = self.manual.items.get(res["id"])
                 if it is not None:
-                    it["scalp"] = {"kind": sig["kind"], "score": sig["score"], "level": sig["level"], "room": round(sig["room"], 2),
+                    it["scalp"] = {"gate": sig.get("gate"), "mi": mi_s, "geo": geo_s, "kind": sig["kind"], "score": sig["score"], "level": sig["level"], "room": round(sig["room"], 2),
                                    "reasons": sig["reasons"], "volume_ratio": round(sig["volume_ratio"], 2),
                                    "atr15_pct": round(sig["atr15_pct"], 3), "atr5_pct": (round(sig["atr5"] / sig["price"] * 100, 3) if sig.get("atr5") and sig.get("price") else None), "counter": bool(sig.get("counter")), "prudent_btc": sig.get("prudent_btc"),
                                    "regime": {"label": reg.get("label", "inconnu"), "corr": reg.get("corr"), "up": reg.get("up"), "down": reg.get("down"),

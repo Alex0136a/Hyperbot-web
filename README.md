@@ -2562,3 +2562,23 @@ Besoin (go de l'utilisateur, option « 70 % dès 6 % ») : deux trades ETH ont p
 ## v4.636 — Boutons d'export du flux dans l'interface (aucune règle modifiée)
 
 Carte « Enregistreur de flux » : trois boutons, **7 jours**, **30 jours** et **empreinte BTC/ETH/PAXG 7 jours**. Ils envoient la session (en-tête Bearer) ; l'adresse tapée dans le navigateur échoue car l'authentification n'est pas un cookie. Aucun changement côté serveur ni de décision.
+
+## v4.637 — Scalp : l'entrée mesurée (géométrie A/B/C, chemin déjà fait, microstructure) — MESURE SEULE
+
+**Aucune règle de décision ne change.** Constat sur 12–17/12 (44 trades Scalp) : 39 en « continuation » (46 % de gagnants), 7 des 21 stops jamais en gain, 40 trades sur 44 avec un stop inférieur à 1 ATR M15. Aucune carte ne mesurait l'entrée du Scalp.
+
+- **Géométrie A/B/C** (`scalp.geo`) : `sl`, `tp`, `r` (gain visé / stop), `pos_c` (position de l'entrée dans la zone depuis le bord d'invalidation : 0 = collée au stop, 100 = loin du stop, donc entrée « en poursuite »), `zone_w`, `dist_niv`, `run1h` / `run3h` (chemin déjà fait dans le sens du trade depuis l'extrême M5 des 1 h / 3 h précédentes), `sl_sur_run1h`.
+- **Microstructure** (`scalp.mi`) : les mêmes mesures que la v4.635 (CVD 15/30/60 min, carnet L2, déplacement, FVG, sessions, macro), prises à l'ouverture du trade, hors verrou, cache de bougies seulement.
+- **Export historique** : 9 colonnes `sg_*` et 23 colonnes `mi_s_*` en fin de ligne.
+- **Carte de test « scalp_entree »** : jugement à ≥ 200 trades, par type de setup et par sens, par vague ; une variable n'est retenue que si elle sépare dans les deux moitiés du temps.
+
+## v4.638 — Scalp : « entrée quand » pour les shorts (Paper et Live)
+
+**Première règle d'entrée positive du Scalp.** Un short Scalp n'est pris que si :
+1. la **Kijun M5 descend nettement** : pente ≤ `SCALP_GATE_KIJUN_MAX` (−0,26 % du prix sur 5 bougies) ;
+2. **aucun égal haut M15** n'est à moins de `SCALP_GATE_EQH_MIN_PCT` (2 %) au-dessus du prix (zone de liquidité où les stops sont chassés).
+
+- **Longs non touchés** (51 trades seulement : un miroir ne peut pas être vérifié). Donnée absente = on ne bloque pas.
+- Interrupteur : `SCALP_ENTRY_GATE_ON` (1 = actif, 0 = désactivé). Les signaux écartés sont inscrits dans le journal des refus (code `e_gate`) avec leur résultat à 60 min.
+- **Base** (exploratoire, seuils tirés de ces données) : 17/11–16/12, 521 shorts : 50 % de gagnants, brut +0,018 %, net −33,8 $ ; avec les deux conditions : 160 trades (5,2 par jour), 57 %, +0,171 % brut, +11,7 $ (moitiés +0,193 / +0,154).
+- **Carte de test « scalp_gate_short »** : ≥ 40 shorts pris, par vague ; si moins de 3 trades par jour sans amélioration, assouplir.
