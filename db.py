@@ -119,6 +119,11 @@ def init_db():
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_flow_5m_t0 ON flow_5m (t0)")
+        # v4.639 : carnet d ordres agrege par tranche de 5 min (BTC / ETH / PAXG)
+        conn.execute("""CREATE TABLE IF NOT EXISTS book_5m (
+            ticker TEXT NOT NULL, t0 INTEGER NOT NULL, n INTEGER, imb10 REAL, imb25 REAL, imb_cov REAL, imb_top REAL, cov REAL,
+            bid25 REAL, ask25 REAL, wall_ratio REAL, wall_off REAL, wall_gone INTEGER, wall_hit INTEGER, mid REAL,
+            PRIMARY KEY (ticker, t0))""")
         # v4.635 : empreinte (footprint) par niveau de prix et par tranche de 5 min, BTC / ETH / PAXG seulement
         conn.execute("""CREATE TABLE IF NOT EXISTS flow_fp (
             ticker TEXT NOT NULL, t0 INTEGER NOT NULL, bin_pct REAL, base_px REAL, levels TEXT,
@@ -1234,6 +1239,21 @@ def flow_fp_insert_many(rows):
     return len(rows)
 
 
+def book_insert_many(rows):
+    """v4.639 : rows = (ticker, t0, n, imb10, imb25, imb_cov, imb_top, cov, bid25, ask25, wall_ratio, wall_off, wall_gone, wall_hit, mid)."""
+    if not rows:
+        return 0
+    with _lock, _connect() as conn:
+        conn.executemany("INSERT OR REPLACE INTO book_5m VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+        conn.commit()
+    return len(rows)
+
+
+def book_rows(since_ms):
+    with _lock, _connect() as conn:
+        return [tuple(r) for r in conn.execute("SELECT * FROM book_5m WHERE t0 >= ? ORDER BY t0, ticker", (since_ms,)).fetchall()]
+
+
 def flow_fp_rows(since_ms):
     with _lock, _connect() as conn:
         return [tuple(r) for r in conn.execute("SELECT * FROM flow_fp WHERE t0 >= ? ORDER BY t0, ticker", (since_ms,)).fetchall()]
@@ -1253,6 +1273,7 @@ def flow_prune(older_than_ms):
         a = conn.execute("DELETE FROM flow_5m WHERE t0 < ?", (older_than_ms,)).rowcount
         b = conn.execute("DELETE FROM flow_5m_alive WHERE t0 < ?", (older_than_ms,)).rowcount
         conn.execute("DELETE FROM flow_fp WHERE t0 < ?", (older_than_ms,))
+        conn.execute("DELETE FROM book_5m WHERE t0 < ?", (older_than_ms,))
         conn.commit()
     return a, b
 

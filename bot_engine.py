@@ -24,6 +24,10 @@ import threading
 import json
 import db
 try:
+    from book_recorder import BookRecorder      # v4.639 : carnet d ordres (mesure seule)
+except Exception:
+    BookRecorder = None
+try:
     import micro_ctx      # v4.635 : contexte de microstructure (mesure seule)
 except Exception:      # fichier non depose : la mesure est absente, rien d autre ne change
     micro_ctx = None
@@ -43,7 +47,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.638"
+BOT_VERSION = "4.639"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -1584,6 +1588,8 @@ PROFILE_SWING = {
     "SUPSW_TP_LEV3": 1.0,                 # ... a levier x3 et plus
     "FLOW_RECORDER_ENABLED": 1,           # v4.349 : 1 = enregistre le flux acheteur/vendeur par tranche de 5 min et par actif (lecture seule)
     "FLOW_RECORDER_BIG_TRADE_USD": 5000.0, # v4.349 : seuil d une "grosse" transaction
+    "BOOK_RECORDER_ON": 1,                     # v4.639 : enregistreur du carnet d ordres (mesure seule)
+    "BOOK_RECORDER_COINS": "BTC,ETH,PAXG",     # v4.639 : actifs dont on enregistre le carnet (vide = aucun)
     "FLOW_FOOTPRINT_COINS": "BTC,ETH,PAXG",   # v4.635 : actifs dont on garde l empreinte par niveau de prix (vide = aucun)
     "FLOW_FOOTPRINT_BIN_PCT": 0.05,            # v4.635 : largeur d un niveau, en % du prix
     "FLOW_RECORDER_KEEP_DAYS": 120,       # v4.349 : duree de conservation
@@ -7278,11 +7284,30 @@ class BotEngine:
                 ws_trades_subscribed += 1
             except Exception as e:
                 print(f"[WS-TRADES] Echec abonnement flux transactions pour {tf_ticker} : {e}")
+        try:      # v4.639 : carnet d ordres BTC / ETH / PAXG (nSigFigs 4 : profondeur utile), a chaque (re)connexion
+            if BookRecorder is not None and int(float(self.cfg.get("BOOK_RECORDER_ON", 1) or 0)):
+                bc = [x.strip() for x in str(self.cfg.get("BOOK_RECORDER_COINS", "")).split(",") if x.strip()]
+                if bc:
+                    if getattr(self, "book_recorder", None) is None:
+                        self.book_recorder = BookRecorder(bc)
+                    for coin_b in bc:
+                        self.info.subscribe({"type": "l2Book", "coin": coin_b, "nSigFigs": 4}, self._on_ws_book)
+        except Exception as e:
+            print(f"[CARNET] abonnement ignore : {e}")
         self._ws_trades_subscribed_at = time.time()
         if ws_trades_subscribed > 0:
             self.emit("log", {"msg": f"Flux de transactions temps reel actif ({ws_trades_subscribed}/{len(trade_flow_tickers)} actifs, fenetre {self.cfg.get('TRADE_FLOW_WINDOW_SEC', 180)}s).", "level": "ok"})
         else:
             self.emit("log", {"msg": "⚠️ Flux de transactions WebSocket indisponible — repli sur requetes REST.", "level": "warn"})
+
+    def _on_ws_book(self, msg):
+        """v4.639 — callback WebSocket l2Book (mesure seule, ne leve jamais d exception)."""
+        try:
+            rec = getattr(self, "book_recorder", None)
+            if rec is not None:
+                rec.on_book(msg, int(time.time() * 1000))
+        except Exception:
+            pass
 
     def _on_ws_trades(self, msg):
         """v4.263 — SUR DEMANDE EXPLICITE : callback WebSocket Hyperliquid
@@ -13276,6 +13301,14 @@ class BotEngine:
                 db.flow_insert_many(rows)
             if alive_t:
                 db.flow_alive_insert(alive_t)
+            try:
+                brec = getattr(self, "book_recorder", None)
+                if brec is not None:
+                    brows = brec.drain(int(now * 1000))
+                    if brows:
+                        db.book_insert_many(brows)      # v4.639
+            except Exception as e:
+                print(f"[CARNET] ecriture ignoree : {e}")
             try:
                 fp_rows = rec.drain_fp()
                 if fp_rows:

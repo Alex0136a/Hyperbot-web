@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.638";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.639";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -2226,7 +2226,7 @@ function ManualTradingTab({ token, prep, onPrepDone }) {
             const LIQ_TF=["m5","m15"], LIQ_K=["eqh_dist_pct","eqh_n","eqh_age","eql_dist_pct","eql_n","eql_age","sweep_haut","sweep_bas","rupt_haut","rupt_haut_k","rupt_bas","rupt_bas_k","atr_pct"];      // v4.582 : zones de liquidite (mesure seule)
             const ZZ_TF=["m5","m15","h1"], ZZ_K=["n","last","dist_pct","age","leg","leg_pct","retr_pct","prev_pct","hs","ls"];      // v4.597 : ZigZag (mesure seule, pivots confirmes)
             const SG_K=["sl","tp","r","pos_c","zone_w","dist_niv","run1h","run3h","sl_sur_run1h"];
-            const MI_K=["cvd15","cvd30","cvd60","cvd_acc","big30","div30","l2_spread","l2_i10","l2_i25","l2_i50","disp_n","disp_dir","disp_force","fvg_dir","fvg_age","fvg_size","fvg_dist","h_utc","min_ldn","min_ny","jsem","macro_next_min","macro_last_min"];
+            const MI_K=["cvd15","cvd30","cvd60","cvd_acc","big30","div30","l2_spread","l2_i10","l2_i25","l2_i50","l2_cov","disp_n","disp_dir","disp_force","fvg_dir","fvg_age","fvg_size","fvg_dist","h_utc","min_ldn","min_ny","jsem","macro_next_min","macro_last_min"];
             const ICH_TF=["m5","m15","h1"], ICH_K=["p_kijun_pct","p_tenkan_pct","tk_pct","tk_barres","kijun_pente_pct","chikou_pct","nuage_proj_pos","nuage_proj_dist_pct","nuage_proj_epais_pct","nuage_proj_couleur","nuage_pos","nuage_dist_pct","nuage_epais_pct","nuage_couleur"];      // v4.581 : Ichimoku (mesure seule)
             const CTX_K=["ctx_prof_n","ctx_prof_atr15","ctx_prof_rr","ctx_atr15_ratio","ctx_prof_ok","ctx_h_bloc","ctx_h_n","ctx_h_net","ctx_h_faible","ctx_actif_n","ctx_actif_net","ctx_actif_faible"];      // v4.607 : profil des gagnants des 24 h precedentes + tranche d heures dynamique (mesure seule, calcul causal)
             const CTXM=(()=>{ const net=h=>h.pnl_net!=null?h.pnl_net:(h.pnl||0), ot=h=>h.opened_at||h.created_at, med=a=>{ const b=a.slice().sort((x,y)=>x-y), m=b.length>>1; return b.length%2?b[m]:(b[m-1]+b[m])/2; };
@@ -3414,6 +3414,7 @@ Confirmer ?`
                 <button onClick={()=>dlFlow("days=7")} style={{background:"#334155",border:"none",borderRadius:7,padding:"10px 14px",color:"#e2e8f0",fontFamily:"inherit",fontSize:12,fontWeight:700,cursor:"pointer"}}>📥 Exporter 7 jours</button>
                 <button onClick={()=>dlFlow("days=30")} style={{background:"#334155",border:"none",borderRadius:7,padding:"10px 14px",color:"#e2e8f0",fontFamily:"inherit",fontSize:12,fontWeight:700,cursor:"pointer"}}>📥 Exporter 30 jours</button>
                 <button onClick={()=>dlFlow("days=7&what=fp")} style={{background:"#334155",border:"none",borderRadius:7,padding:"10px 14px",color:"#e2e8f0",fontFamily:"inherit",fontSize:12,fontWeight:700,cursor:"pointer"}}>📥 Empreinte BTC/ETH/PAXG 7 j</button>
+                <button onClick={()=>dlFlow("days=7&what=book")} style={{background:"#334155",border:"none",borderRadius:7,padding:"10px 14px",color:"#e2e8f0",fontFamily:"inherit",fontSize:12,fontWeight:700,cursor:"pointer"}}>📥 Carnet BTC/ETH/PAXG 7 j</button>
               </div>
             </div>
             {flowSt && flowSt.db && (()=>{

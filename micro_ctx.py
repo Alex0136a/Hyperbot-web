@@ -68,12 +68,20 @@ def l2_features(info, coin, price=None):
         lv = book.get("levels") or []
         if len(lv) != 2 or not lv[0] or not lv[1]:
             return {}
-        bids, asks = lv[0], lv[1]
-        bid, ask = float(bids[0]["px"]), float(asks[0]["px"])
+        bid, ask = float(lv[0][0]["px"]), float(lv[1][0]["px"])
         mid = (bid + ask) / 2.0
         if mid <= 0 or ask < bid:
             return {}
         out = {"l2_spread": _r((ask - bid) / mid * 100, 4)}
+        bids, asks = lv[0], lv[1]
+        try:      # v4.639 : 20 niveaux en precision maximale ne couvrent que ~0,05 % du prix : profondeurs lues sur un carnet regroupe a 4 chiffres significatifs (~0,45 % a 1,5 %)
+            deep = info.post("/info", {"type": "l2Book", "coin": coin, "nSigFigs": 4}) or {}
+            dl = deep.get("levels") or []
+            if len(dl) == 2 and dl[0] and dl[1]:
+                bids, asks = dl[0], dl[1]
+                out["l2_cov"] = _r(min(mid - float(bids[-1]["px"]), float(asks[-1]["px"]) - mid) / mid * 100, 3)
+        except Exception:
+            pass
         for tag, pct in (("l2_i10", 0.10), ("l2_i25", 0.25), ("l2_i50", 0.50)):
             lo, hi = mid * (1 - pct / 100.0), mid * (1 + pct / 100.0)
             b = sum(float(x["px"]) * float(x["sz"]) for x in bids if float(x["px"]) >= lo)
@@ -208,3 +216,42 @@ def build(bot, coin, price=None, with_l2=True, cache_only=False):
     except Exception:
         pass
     return out
+
+
+def geo_scalp(side, price, sl_pct, tp_pct, zone=None, level=None, c5=None):
+    """v4.637 — GEOMETRIE A / B / C d une entree Scalp (MESURE SEULE).
+    C = prix d entree, A = stop (invalidation), B = objectif.
+      r               gain vise / stop (tp_pct / sl_pct)
+      pos_c           position de C dans la zone depuis le bord d INVALIDATION (0 = collé au stop, 100 = loin du stop, donc entree « en poursuite »)
+      zone_w          largeur de la zone en % du prix ; dist_niv  distance au niveau en % (+ = prix au-dessus)
+      run1h / run3h   chemin DEJA fait dans le sens du trade depuis l extreme M5 des 1 h / 3 h precedentes (en %) : grand = on entre apres le mouvement
+      sl_sur_run1h    stop / chemin deja fait sur 1 h (petit = stop minuscule face au mouvement)
+    """
+    out = {}
+    try:
+        px = float(price)
+        if px <= 0:
+            return {}
+        if sl_pct and tp_pct:
+            out["sl"] = _r(sl_pct, 3)
+            out["tp"] = _r(tp_pct, 3)
+            out["r"] = _r(float(tp_pct) / float(sl_pct), 2)
+        if zone and zone[0] and zone[1] and zone[1] > zone[0]:
+            lo, hi = float(zone[0]), float(zone[1])
+            out["zone_w"] = _r((hi - lo) / px * 100, 3)
+            out["pos_c"] = _r(((px - lo) / (hi - lo) if side == "long" else (hi - px) / (hi - lo)) * 100, 1)
+        if level:
+            out["dist_niv"] = _r((px / float(level) - 1) * 100, 3)
+        if c5 and len(c5) >= 12:
+            for tag, n in (("run1h", 12), ("run3h", 36)):
+                seg = c5[-n:]
+                if side == "long":
+                    v = (px / min(x["l"] for x in seg) - 1) * 100
+                else:
+                    v = (max(x["h"] for x in seg) / px - 1) * 100
+                out[tag] = _r(v, 3)
+            if out.get("run1h") and sl_pct:
+                out["sl_sur_run1h"] = _r(float(sl_pct) / out["run1h"], 2) if out["run1h"] > 0 else None
+    except Exception:
+        return {k: v for k, v in out.items() if v is not None}
+    return {k: v for k, v in out.items() if v is not None}

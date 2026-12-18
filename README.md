@@ -2582,3 +2582,12 @@ Carte « Enregistreur de flux » : trois boutons, **7 jours**, **30 jours** et *
 - Interrupteur : `SCALP_ENTRY_GATE_ON` (1 = actif, 0 = désactivé). Les signaux écartés sont inscrits dans le journal des refus (code `e_gate`) avec leur résultat à 60 min.
 - **Base** (exploratoire, seuils tirés de ces données) : 17/11–16/12, 521 shorts : 50 % de gagnants, brut +0,018 %, net −33,8 $ ; avec les deux conditions : 160 trades (5,2 par jour), 57 %, +0,171 % brut, +11,7 $ (moitiés +0,193 / +0,154).
 - **Carte de test « scalp_gate_short »** : ≥ 40 shorts pris, par vague ; si moins de 3 trades par jour sans amélioration, assouplir.
+
+## v4.639 — Carnet d'ordres : enregistreur continu BTC / ETH / PAXG + profondeurs corrigées — MESURE SEULE
+
+**Aucune règle de décision ne change.**
+
+- **Correction v4.635 / v4.637** : en précision maximale, les 20 niveaux du carnet ne couvrent que ~0,05 % du prix (BTC) ; les mesures `l2_i25` et `l2_i50` étaient donc quasi identiques à `l2_i10`. Les profondeurs sont désormais lues sur un carnet regroupé à 4 chiffres significatifs (`nSigFigs` 4, ~0,45 % à 1,5 % du prix). Nouvelle colonne `l2_cov` (profondeur réellement couverte, en %). Le spread reste lu en précision maximale.
+- **Nouveau `book_recorder.py`** : une souscription WebSocket `l2Book` (nSigFigs 4) par actif de `BOOK_RECORDER_COINS` (« BTC,ETH,PAXG »), un échantillon par seconde au plus, agrégé par tranche de 5 minutes dans la table `book_5m` (conservée comme le flux). Par tranche : déséquilibre acheteur/vendeur à 0,10 % / 0,25 % / toute la profondeur / 5 premiers niveaux, liquidité posée à moins de 0,25 %, part et distance du plus gros mur, **murs disparus sans avoir été touchés** (liquidité retirée : faux murs) et **murs atteints**. Interrupteur : `BOOK_RECORDER_ON`.
+- **Export** : bouton « Carnet BTC/ETH/PAXG 7 j » dans la carte Enregistreur de flux (`/api/research/flow/export.csv?what=book`).
+- Pas d'historique possible côté Hyperliquid : l'enregistrement commence au dépôt ; prévoir 2 à 3 semaines avant d'analyser.

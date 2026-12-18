@@ -4614,7 +4614,7 @@ def flow_status_ep(email: str = Depends(require_user)):
 
 
 @app.get("/api/research/flow/export.csv")
-def flow_export_ep(days: int = Query(7, ge=1, le=120), what: str = Query("bars", pattern="^(bars|alive|fp)$"),
+def flow_export_ep(days: int = Query(7, ge=1, le=120), what: str = Query("bars", pattern="^(bars|alive|fp|book)$"),
                    email: str = Depends(require_user)):
     """Export CSV des tranches de flux (what=bars) ou des tranches ou l enregistreur etait actif (what=alive)."""
     import csv
@@ -4624,7 +4624,13 @@ def flow_export_ep(days: int = Query(7, ge=1, le=120), what: str = Query("bars",
     w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
     fr = lambda v, d=2: "" if v is None else (str(round(v, d)).replace(".", ",") if isinstance(v, float) else v)
     iso = lambda ms: datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M")
-    if what == "fp":      # v4.635 : empreinte par niveau de prix (BTC / ETH / PAXG), une ligne par niveau et par tranche de 5 min
+    if what == "book":      # v4.639 : carnet d ordres agrege par tranche de 5 min (BTC / ETH / PAXG)
+        w.writerow(["actif", "debut tranche (UTC)", "t0 (ms)", "echantillons", "desequilibre 0,10 %", "desequilibre 0,25 %", "desequilibre toute profondeur",
+                    "desequilibre 5 premiers niveaux", "profondeur couverte (%)", "liquidite acheteuse < 0,25 % ($)", "liquidite vendeuse < 0,25 % ($)",
+                    "part du plus gros mur", "distance du mur (%)", "murs disparus (non touches)", "murs atteints", "prix milieu"])
+        for r_ in db.book_rows(since):
+            w.writerow([r_[0], iso(r_[1]), r_[1]] + [("" if v is None else fr(v, 6)) for v in r_[2:]])
+    elif what == "fp":      # v4.635 : empreinte par niveau de prix (BTC / ETH / PAXG), une ligne par niveau et par tranche de 5 min
         import json as _json
         w.writerow(["actif", "debut tranche (UTC)", "t0 (ms)", "niveau", "prix du niveau", "achats ($)", "ventes ($)", "net (achats-ventes)"])
         for tk_, t0_, bp_, base_, lv_ in db.flow_fp_rows(since):
