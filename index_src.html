@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.651";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.652";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1275,20 +1275,6 @@ function ScalpPanel({ token }) {
   const [cdlTf, setCdlTf] = useState("1h");
   const [cdlDays, setCdlDays] = useState(60);
   const [cdlBusy, setCdlBusy] = useState(false);
-  const [fiche, setFiche] = useState({open:false, list:[], sel:"", data:null, busy:false, err:""});      // v4.651 : fiche actif (lecture seule)
-  const ficheOpen = async () => {
-    if (fiche.open) { setFiche(f=>({...f, open:false})); return; }
-    setFiche(f=>({...f, open:true}));
-    if (!fiche.list.length) {
-      try { const r = await apiCall("/api/actif/liste","GET",null,token); setFiche(f=>({...f, list:r.actifs||[], sel:f.sel||(r.actifs||[])[0]||""})); } catch(e) { setFiche(f=>({...f, err:e.message})); }
-    }
-  };
-  const ficheGo = async () => {
-    if (!fiche.sel) return;
-    setFiche(f=>({...f, busy:true, err:"", data:null}));
-    try { const r = await apiCall("/api/actif/fiche?ticker="+encodeURIComponent(fiche.sel),"GET",null,token); setFiche(f=>({...f, data:r, busy:false})); }
-    catch(e) { setFiche(f=>({...f, busy:false, err:e.message})); }
-  };
   const [suivi, setSuivi] = useState(null);
   const [suiviBusy, setSuiviBusy] = useState(false);
   const loadSuivi = async () => {      // v4.640 : resultat par actif (lecture seule)
@@ -1620,41 +1606,6 @@ function ScalpPanel({ token }) {
             {ichi && Object.keys(ichi.errors||{}).length>0 && <div style={{color:"#f87171"}}>Sans données : {Object.entries(ichi.errors).map(([k,v])=>k+" ("+v+")").join(", ")}</div>}
           </div>
           <div style={{fontSize:11,color:"#cbd5e1",marginBottom:12,lineHeight:1.5}}>
-            <div style={{...MT.title}}>🔎 FICHE ACTIF (LECTURE SEULE)</div>
-            <div style={{color:"#64748b"}}>Choisis un actif : tendance (haussière / baissière), support, résistance, position par rapport au nuage Ichimoku, RSI, ATR — M15, H1, H4 et Daily. Pour décider à la main ; le bot n'en tient aucun compte.</div>
-            <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginTop:4}}>
-              <button style={MT.btn("#fbbf24")} onClick={ficheOpen}>{fiche.open ? "▲ Fermer la fiche" : "🔎 Fiche actif"}</button>
-              {fiche.open && <select value={fiche.sel} onChange={e=>setFiche(f=>({...f, sel:e.target.value}))} style={{background:"#0f172a",color:"#e2e8f0",border:"1px solid #334155",borderRadius:6,padding:"6px 8px",fontSize:12}}>
-                {fiche.list.map(a=><option key={a} value={a}>{a}</option>)}
-              </select>}
-              {fiche.open && <button style={MT.btn("#4ade80")} disabled={fiche.busy||!fiche.sel} onClick={ficheGo}>{fiche.busy ? "Analyse…" : "Analyser"}</button>}
-            </div>
-            {fiche.open && fiche.err && <div style={{color:"#f87171",marginTop:4}}>{fiche.err}</div>}
-            {fiche.open && fiche.data && (() => { const d = fiche.data; const col = v => v==="haussiere"?"#4ade80":v==="baissiere"?"#f87171":"#94a3b8";
-              const nuCol = p => p===1?"#4ade80":p===-1?"#f87171":"#fbbf24";
-              const fx = v => v==null ? "—" : (typeof v==="number" ? String(v) : v);
-              return <div style={{marginTop:8}}>
-                <div style={{fontWeight:700,color:"#e2e8f0",fontSize:13}}>{d.ticker} · {d.prix}</div>
-                <div>{d.variation && d.variation.h24_pct!=null && <span>24 h : <b style={{color:d.variation.h24_pct>=0?"#4ade80":"#f87171"}}>{d.variation.h24_pct>=0?"+":""}{d.variation.h24_pct} %</b> · </span>}{d.variation && d.variation.j7_pct!=null && <span>7 j : <b style={{color:d.variation.j7_pct>=0?"#4ade80":"#f87171"}}>{d.variation.j7_pct>=0?"+":""}{d.variation.j7_pct} %</b> · </span>}{d.variation && d.variation.haut_24h!=null && <span>haut / bas 24 h : {d.variation.haut_24h} / {d.variation.bas_24h}</span>}</div>
-                <div style={{marginTop:2,color:"#fbbf24",fontWeight:700}}>{d.verdict}</div>
-                {d.flux && <div style={{color:"#94a3b8"}}>🌊 {d.flux}</div>}
-                {["d1","h4","h1","m15"].map(k=>{ const x=(d.tfs||{})[k]; if(!x) return null; const n=x.nuage||{};
-                  return <div key={k} style={{marginTop:8,padding:"6px 8px",border:"1px solid #1e293b",borderRadius:8}}>
-                    <div style={{fontWeight:700,color:"#e2e8f0"}}>{x.label} — <span style={{color:col(x.tendance)}}>{x.tendance==="haussiere"?"HAUSSIÈRE":x.tendance==="baissiere"?"BAISSIÈRE":x.tendance==="neutre"?"neutre":"inconnue"}</span>{x.tendance_base && <span style={{color:"#64748b",fontWeight:400}}> ({x.tendance_base}, {x.bougies} bougies)</span>}</div>
-                    {x.erreur ? <div style={{color:"#f87171"}}>{x.erreur}</div> : <div>
-                      <div>Support : {x.support ? <span><b style={{color:"#4ade80"}}>{x.support.bas}–{x.support.haut}</b> ({x.support.dist_pct} %, {x.support.contacts} contact{x.support.contacts>1?"s":""})</span> : "aucun"}</div>
-                      <div>Résistance : {x.resistance ? <span><b style={{color:"#f87171"}}>{x.resistance.bas}–{x.resistance.haut}</b> (+{x.resistance.dist_pct} %, {x.resistance.contacts} contact{x.resistance.contacts>1?"s":""})</span> : "aucune"}</div>
-                      {x.dans_zone && <div style={{color:"#fbbf24"}}>Prix dans une zone clé</div>}
-                      {n.position && <div>Nuage : <b style={{color:nuCol(n.pos)}}>{n.position}</b>{n.dist_pct ? ` (${n.dist_pct} % du bord)` : ""} · nuage {n.couleur||"—"} · épaisseur {fx(n.epaisseur_pct)} %</div>}
-                      {n.futur && <div>Nuage futur : {n.futur} ({n.futur_couleur||"—"})</div>}
-                      {n.position && <div>Tenkan/Kijun : {n.tenkan_vs_kijun_pct>0?"Tenkan au-dessus":"Tenkan en dessous"} ({fx(n.tenkan_vs_kijun_pct)} %) · prix vs Kijun {fx(n.prix_vs_kijun_pct)} % · Chikou {fx(n.chikou_pct)} % · lecture : <b>{n.lecture||"—"}</b></div>}
-                      <div style={{color:"#94a3b8"}}>RSI {fx(x.rsi)} · ATR {fx(x.atr_pct)} % · EMA {fx(x.ema_rapide)} / {fx(x.ema_lente)}</div>
-                    </div>}
-                  </div>; })}
-                <div style={{marginTop:6,color:"#64748b"}}>{d.avertissement}</div>
-              </div>; })()}
-          </div>
-          <div style={{fontSize:11,color:"#cbd5e1",marginBottom:12,lineHeight:1.5}}>
             <div style={{...MT.title}}>SUIVI PAR ACTIF (PAPER, LECTURE SEULE)</div>
             <div style={{color:"#64748b"}}>Résultat net par actif et par mode depuis le 17/11. « Confirmé » = au moins 30 trades et le même signe dans les deux moitiés de la période. Les actifs SOL, LINK, TAO sont alourdis depuis la v4.640.</div>
             <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginTop:4}}>
@@ -1752,6 +1703,88 @@ function CorrBtcBox({ token }) {
       <div style={{marginTop:6}}><button style={MT.btn("#334155","#e2e8f0")} onClick={()=>{ try { navigator.clipboard.writeText(txt); } catch(e) {} }}>📋 Copier</button> <button style={{...MT.btn("#334155","#e2e8f0"),marginLeft:6}} onClick={dl}>⬇ Télécharger</button> <button style={{...MT.btn("#334155","#e2e8f0"),marginLeft:6}} onClick={()=>setRes(null)}>🙈 Masquer</button></div>
     </>}
   </div>;
+}
+
+function FicheActifCard({ token }) {      // v4.652 : fiche actif (lecture seule), en haut de l'onglet Trading Manuel
+  const [f, setF] = useState({list:[], sel:"", data:null, busy:false, err:"", open:false});
+  const openIt = async () => {
+    if (f.open) { setF(x=>({...x, open:false})); return; }
+    setF(x=>({...x, open:true}));
+    if (!f.list.length) {
+      try { const r = await apiCall("/api/actif/liste","GET",null,token); setF(x=>({...x, list:r.actifs||[], sel:x.sel||(r.actifs||[])[0]||""})); } catch(e) { setF(x=>({...x, err:e.message})); }
+    }
+  };
+  const go = async () => {
+    if (!f.sel) return;
+    setF(x=>({...x, busy:true, err:"", data:null}));
+    try { const r = await apiCall("/api/actif/fiche?ticker="+encodeURIComponent(f.sel),"GET",null,token); setF(x=>({...x, data:r, busy:false})); }
+    catch(e) { setF(x=>({...x, busy:false, err:e.message})); }
+  };
+  const dl = () => {
+    const d = f.data; if (!d) return;
+    const fx = v => (v===null||v===undefined) ? "" : String(v).replace(/;/g,",").replace(".",",");
+    const head = ["actif","prix","date","verdict","conclusion_long","score_long","conclusion_short","score_short","var_24h_pct","var_7j_pct","flux","cadre","tendance","base_tendance","bougies","support_bas","support_haut","support_dist_pct","support_contacts","resistance_bas","resistance_haut","resistance_dist_pct","resistance_contacts","nuage_position","nuage_dist_pct","nuage_epaisseur_pct","nuage_couleur","nuage_futur","tenkan_vs_kijun_pct","prix_vs_kijun_pct","chikou_pct","lecture_ichimoku","rsi","atr_pct","ema_rapide","ema_lente"];
+    const c = d.conclusion||{}, v = d.variation||{};
+    const rows = ["d1","h4","h1","m15"].map(k=>{ const x=(d.tfs||{})[k]||{}, n=x.nuage||{}, s=x.support||{}, r=x.resistance||{};
+      return [d.ticker,d.prix,new Date(d.ts).toLocaleString("fr-FR"),d.verdict,(c.long||{}).libelle,(c.long||{}).score,(c.short||{}).libelle,(c.short||{}).score,v.h24_pct,v.j7_pct,d.flux,x.label,x.tendance,x.tendance_base,x.bougies,s.bas,s.haut,s.dist_pct,s.contacts,r.bas,r.haut,r.dist_pct,r.contacts,n.position,n.dist_pct,n.epaisseur_pct,n.couleur,n.futur,n.tenkan_vs_kijun_pct,n.prix_vs_kijun_pct,n.chikou_pct,n.lecture,x.rsi,x.atr_pct,x.ema_rapide,x.ema_lente].map(fx).join(";"); });
+    const reasons = ["long","short"].flatMap(s=>((c[s]||{}).raisons||[]).map(t=>[d.ticker,"raison_"+s,t.replace(/;/g,",")].join(";")));
+    const ents = ["long","short"].flatMap(s=>[...((c[s]||{}).entrees||[]).map(t=>[d.ticker,"entree_"+s,t.replace(/;/g,",")].join(";")), ...((c[s]||{}).aucun_trade_avant||[]).map(t=>[d.ticker,"aucun_trade_avant_"+s,t.replace(/;/g,",")].join(";"))]);
+    const blob = new Blob(["\uFEFF" + [head.join(";"), ...rows, "", "actif;type;texte", ...reasons, ...ents, d.ticker+";avertissement;"+(d.avertissement||"").replace(/;/g,",")].join("\r\n")], {type:"text/csv;charset=utf-8;"});
+    const u = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = u; a.download = `fiche_${d.ticker.replace(":","_")}_${new Date().toISOString().slice(0,16).replace(/[-:T]/g,"")}.csv`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u);
+  };
+  const cc = c => c==="vert"?"#4ade80":c==="orange"?"#fb923c":"#f87171";
+  const col = v => v==="haussiere"?"#4ade80":v==="baissiere"?"#f87171":"#94a3b8";
+  const nuCol = p => p===1?"#4ade80":p===-1?"#f87171":"#fbbf24";
+  const fx = v => v==null ? "—" : (typeof v==="number" ? String(v) : v);
+  const d = f.data;
+  return (
+    <div style={{...MT.card}}>
+      <div style={{...MT.title}}>🔎 FICHE ACTIF (LECTURE SEULE)</div>
+      <div style={{fontSize:11,color:"#64748b",lineHeight:1.5}}>Choisis un actif : conclusion long / short, tendances, support, résistance, position par rapport au nuage Ichimoku, RSI, ATR (M15, H1, H4, Daily). Pour décider à la main ; le bot n'en tient aucun compte.</div>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginTop:6}}>
+        <button style={MT.btn("#fbbf24")} onClick={openIt}>{f.open ? "▲ Fermer" : "🔎 Fiche actif"}</button>
+        {f.open && <select value={f.sel} onChange={e=>setF(x=>({...x, sel:e.target.value}))} style={{background:"#0f172a",color:"#e2e8f0",border:"1px solid #334155",borderRadius:6,padding:"6px 8px",fontSize:12}}>
+          {f.list.map(a=><option key={a} value={a}>{a}</option>)}
+        </select>}
+        {f.open && <button style={MT.btn("#4ade80")} disabled={f.busy||!f.sel} onClick={go}>{f.busy ? "Analyse…" : "Analyser"}</button>}
+        {f.open && d && <button style={MT.btn("#60a5fa")} onClick={dl}>⬇ CSV de cette fiche</button>}
+      </div>
+      {f.open && f.err && <div style={{color:"#f87171",fontSize:11,marginTop:4}}>{f.err}</div>}
+      {f.open && d && <div style={{marginTop:8,fontSize:11,color:"#cbd5e1",lineHeight:1.5}}>
+        <div style={{fontWeight:700,color:"#e2e8f0",fontSize:13}}>{d.ticker} · {d.prix}</div>
+        <div>{d.variation && d.variation.h24_pct!=null && <span>24 h : <b style={{color:d.variation.h24_pct>=0?"#4ade80":"#f87171"}}>{d.variation.h24_pct>=0?"+":""}{d.variation.h24_pct} %</b> · </span>}{d.variation && d.variation.j7_pct!=null && <span>7 j : <b style={{color:d.variation.j7_pct>=0?"#4ade80":"#f87171"}}>{d.variation.j7_pct>=0?"+":""}{d.variation.j7_pct} %</b> · </span>}{d.variation && d.variation.haut_24h!=null && <span>haut / bas 24 h : {d.variation.haut_24h} / {d.variation.bas_24h}</span>}</div>
+        {d.flux && <div style={{color:"#94a3b8"}}>🌊 {d.flux}</div>}
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
+          {["long","short"].map(s=>{ const c=(d.conclusion||{})[s]; if(!c) return null;
+            return <div key={s} style={{flex:"1 1 260px",border:"2px solid "+cc(c.couleur),borderRadius:10,padding:"8px 10px",background:"#0b1220"}}>
+              <div style={{fontWeight:800,color:cc(c.couleur),fontSize:13}}>{c.couleur==="vert"?"🟢":c.couleur==="orange"?"🟠":"🔴"} {s==="long"?"LONG":"SHORT"} — {c.libelle.replace(/ \((long|short)\)/,"")}</div>
+              <div style={{color:"#64748b"}}>Score d'alignement {c.score} / {c.max}</div>
+              {(c.raisons||[]).map((t,i)=><div key={i}>• {t}</div>)}
+              {(c.entrees||[]).length>0 && <div style={{marginTop:6,color:"#93c5fd",fontWeight:700}}>Entrée à :</div>}
+              {(c.entrees||[]).map((t,i)=><div key={"e"+i} style={{color:"#bfdbfe"}}>→ {t}</div>)}
+              {(c.aucun_trade_avant||[]).length>0 && <div style={{marginTop:6,color:"#fbbf24",fontWeight:700}}>Aucun trade avant :</div>}
+              {(c.aucun_trade_avant||[]).map((t,i)=><div key={"a"+i} style={{color:"#fde68a"}}>⏳ {t}</div>)}
+            </div>; })}
+        </div>
+        <div style={{marginTop:6,color:"#fbbf24",fontWeight:700}}>{d.verdict}</div>
+        {["d1","h4","h1","m15"].map(k=>{ const x=(d.tfs||{})[k]; if(!x) return null; const n=x.nuage||{};
+          return <div key={k} style={{marginTop:8,padding:"6px 8px",border:"1px solid #1e293b",borderRadius:8}}>
+            <div style={{fontWeight:700,color:"#e2e8f0"}}>{x.label} — <span style={{color:col(x.tendance)}}>{x.tendance==="haussiere"?"HAUSSIÈRE":x.tendance==="baissiere"?"BAISSIÈRE":x.tendance==="neutre"?"neutre":"inconnue"}</span>{x.tendance_base && <span style={{color:"#64748b",fontWeight:400}}> ({x.tendance_base}, {x.bougies} bougies)</span>}</div>
+            {x.erreur ? <div style={{color:"#f87171"}}>{x.erreur}</div> : <div>
+              <div>Support : {x.support ? <span><b style={{color:"#4ade80"}}>{x.support.bas}–{x.support.haut}</b> ({x.support.dist_pct} %, {x.support.contacts} contact{x.support.contacts>1?"s":""})</span> : "aucun"}</div>
+              <div>Résistance : {x.resistance ? <span><b style={{color:"#f87171"}}>{x.resistance.bas}–{x.resistance.haut}</b> (+{x.resistance.dist_pct} %, {x.resistance.contacts} contact{x.resistance.contacts>1?"s":""})</span> : "aucune"}</div>
+              {x.dans_zone && <div style={{color:"#fbbf24"}}>Prix dans une zone clé</div>}
+              {n.position && <div>Nuage : <b style={{color:nuCol(n.pos)}}>{n.position}</b>{n.dist_pct ? ` (${n.dist_pct} % du bord)` : ""} · nuage {n.couleur||"—"} · épaisseur {fx(n.epaisseur_pct)} %</div>}
+              {n.futur && <div>Nuage futur : {n.futur} ({n.futur_couleur||"—"})</div>}
+              {n.position && <div>Tenkan/Kijun : {n.tenkan_vs_kijun_pct>0?"Tenkan au-dessus":"Tenkan en dessous"} ({fx(n.tenkan_vs_kijun_pct)} %) · prix vs Kijun {fx(n.prix_vs_kijun_pct)} % · Chikou {fx(n.chikou_pct)} % · lecture : <b>{n.lecture||"—"}</b></div>}
+              <div style={{color:"#94a3b8"}}>RSI {fx(x.rsi)} · ATR {fx(x.atr_pct)} % · EMA {fx(x.ema_rapide)} / {fx(x.ema_lente)}</div>
+            </div>}
+          </div>; })}
+        <div style={{marginTop:6,color:"#64748b"}}>{d.avertissement}</div>
+      </div>}
+    </div>
+  );
 }
 
 function ManualTradingTab({ token, prep, onPrepDone }) {
@@ -1991,6 +2024,8 @@ function ManualTradingTab({ token, prep, onPrepDone }) {
   return (
     <div style={{padding:16,maxWidth:1100}}>
       {err && <div style={{...MT.card,borderColor:"#7f1d1d",color:"#fca5a5"}}>⚠️ {err}</div>}
+
+      <FicheActifCard token={token}/>
 
       <PushPanel token={token} onPrepare={prepareFromAlert}/>
 

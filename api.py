@@ -3682,6 +3682,158 @@ def _fiche_tf(cs, price, label):
     return out
 
 
+def _fiche_conclusion(tfs, side):
+    """v4.652 : conclusion PAR SENS (long / short) a partir de l alignement des signaux. Regles FIXES et lisibles ; ce n est PAS une probabilite mesuree
+    (aucun etalonnage sur des resultats reels n a ete fait) : « vert » = signaux alignes, rien de plus."""
+    sg = 1 if side == "long" else -1
+    nom = "long" if sg == 1 else "short"
+    contre = "baissier" if sg == 1 else "haussier"
+    pour = "haussier" if sg == 1 else "baissier"
+    pts, raisons, veto, plafond = 0.0, [], [], []      # plafond : situations qui empechent le « vert » (au mieux orange)
+    W = {"d1": ("Daily", 2.0), "h4": ("H4", 2.0), "h1": ("H1", 2.0), "m15": ("M15", 1.0)}
+    contre_tf, pour_tf = [], []
+    for k, (lab, w) in W.items():
+        t = (tfs.get(k) or {}).get("tendance")
+        v = 1 if t == "haussiere" else (-1 if t == "baissiere" else 0)
+        if v == 0:
+            continue
+        if v == sg:
+            pts += w
+            pour_tf.append(lab)
+        else:
+            pts -= w
+            contre_tf.append(lab)
+    if contre_tf:
+        raisons.append(f"{' + '.join(contre_tf)} {contre} : à contre-courant d'un {nom}")
+    if pour_tf:
+        raisons.append(f"{' + '.join(pour_tf)} {pour} : dans le sens du {nom}")
+    if "Daily" in contre_tf and "H4" in contre_tf:
+        veto.append("Daily ET H4 contre le sens")
+    if "H4" in contre_tf and "H1" in contre_tf:
+        veto.append("H4 ET H1 contre le sens")
+    NW = {"d1": 1.0, "h4": 1.0, "h1": 1.0, "m15": 0.5}
+    dans = []
+    for k, w in NW.items():
+        n = (tfs.get(k) or {}).get("nuage") or {}
+        p = n.get("pos")
+        if p is None:
+            continue
+        if p == 0:
+            dans.append(W[k][0])
+        elif p == sg:
+            pts += w
+        else:
+            pts -= w
+    if dans:
+        raisons.append(f"Prix DANS le nuage ({', '.join(dans)}) : situation indécise")
+    ok_n = [W[k][0] for k in ("d1", "h4", "h1") if ((tfs.get(k) or {}).get("nuage") or {}).get("pos") == sg]
+    ko_n = [W[k][0] for k in ("d1", "h4", "h1") if ((tfs.get(k) or {}).get("nuage") or {}).get("pos") == -sg]
+    if ok_n:
+        raisons.append(f"Prix {'au-dessus du' if sg == 1 else 'sous le'} nuage ({', '.join(ok_n)}) : favorable")
+    if ko_n:
+        raisons.append(f"Prix {'sous le' if sg == 1 else 'au-dessus du'} nuage ({', '.join(ko_n)}) : défavorable")
+    for k in ("h1", "h4"):
+        n = (tfs.get(k) or {}).get("nuage") or {}
+        tk = n.get("tenkan_vs_kijun_pct")
+        if tk:
+            pts += 0.5 if (tk > 0) == (sg == 1) else -0.5
+    h1 = tfs.get("h1") or {}
+    atr = h1.get("atr_pct")
+    opp = h1.get("resistance") if sg == 1 else h1.get("support")
+    if opp and atr:
+        room = abs(opp["dist_pct"]) / atr
+        if room < 1:
+            plafond.append("peu de place")
+            pts -= 1.5
+            raisons.append(f"{'Résistance' if sg == 1 else 'Support'} H1 très proche ({abs(opp['dist_pct'])} % = {room:.1f} ATR) : peu de place")
+        elif room < 2:
+            pts -= 0.5
+            raisons.append(f"{'Résistance' if sg == 1 else 'Support'} H1 à {abs(opp['dist_pct'])} % ({room:.1f} ATR)")
+        elif room >= 3:
+            pts += 0.5
+            raisons.append(f"De la place avant {'la résistance' if sg == 1 else 'le support'} H1 ({abs(opp['dist_pct'])} % = {room:.1f} ATR)")
+    rsi = h1.get("rsi")
+    if rsi is not None:
+        if sg == 1 and rsi > 70:
+            plafond.append("RSI")
+            pts -= 1.0
+            raisons.append(f"RSI H1 {rsi} : suracheté, achat tardif")
+        elif sg == -1 and rsi < 30:
+            plafond.append("RSI")
+            pts -= 1.0
+            raisons.append(f"RSI H1 {rsi} : survendu, vente tardive")
+    n_h1, n_h4 = (tfs.get("h1") or {}).get("nuage") or {}, (tfs.get("h4") or {}).get("nuage") or {}
+    if n_h1.get("pos") == 0 and n_h4.get("pos") == 0:
+        veto.append("prix dans le nuage H1 ET H4")
+    if veto:
+        raisons.insert(0, "Blocage : " + " ; ".join(veto))
+    if pts <= -3.0 or any(v.startswith("Daily ET H4") or v.startswith("H4 ET H1") for v in veto):
+        col, lib = "rouge", f"FORTEMENT DÉCONSEILLÉ ({nom})"
+    elif pts >= 7.5 and not veto and not plafond:
+        col, lib = "vert", f"Signaux alignés : favorable ({nom})"
+    else:
+        col, lib = "orange", f"RISQUÉ, environ 50/50 ({nom})"
+    entrees, avant = _fiche_entrees(tfs, sg, col, contre_tf, plafond)
+    return {"couleur": col, "libelle": lib, "score": round(pts, 1), "max": 12.5, "raisons": raisons[:6], "entrees": entrees, "aucun_trade_avant": avant}
+
+
+def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
+    """v4.652 : points d entree possibles (« Entrée à ») et situation attendue (« Aucun trade avant »). Niveaux = zones support / resistance
+    des cadres de temps (aucune donnee future). Indication de lecture, pas une consigne."""
+    nom = "long" if sg == 1 else "short"
+    ent, avant = [], []
+    seen = set()
+    def zone(k):
+        return (tfs.get(k) or {}).get("support" if sg == 1 else "resistance")
+    def zopp(k):
+        return (tfs.get(k) or {}).get("resistance" if sg == 1 else "support")
+    lab = {"m15": "M15", "h1": "H1", "h4": "H4", "d1": "Daily"}
+    # 1) entree sur retest : bord de la zone ccote prix (haut du support pour un long, bas de la resistance pour un short)
+    for k in ("h1", "h4", "m15", "d1"):
+        z = zone(k)
+        if not z:
+            continue
+        key = (z["bas"], z["haut"])
+        if key in seen:
+            continue
+        seen.add(key)
+        ent.append(f"Entrée à {z['bas']}–{z['haut']} : {'support' if sg == 1 else 'résistance'} {lab[k]} ({z['contacts']} contact{'s' if z['contacts'] > 1 else ''}, {z['dist_pct']} % du prix), sur rebond / rejet confirmé")
+        if len(ent) >= 3:
+            break
+    # 2) entree sur cassure : sortie de la zone adverse H1
+    zo = zopp("h1") or zopp("h4")
+    kk = "H1" if zopp("h1") else "H4"
+    if zo:
+        niv = zo["haut"] if sg == 1 else zo["bas"]
+        ent.append(f"Entrée sur cassure : clôture {kk} {'au-dessus de' if sg == 1 else 'sous'} {niv} ({'résistance' if sg == 1 else 'support'} {kk})")
+    # invalidation : sous le support H1 (long) / au-dessus de la resistance H1 (short)
+    z1 = zone("h1") or zone("h4")
+    if z1:
+        niv = z1["bas"] if sg == 1 else z1["haut"]
+        ent.append(f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {niv}")
+    # « Aucun trade avant »
+    if contre_tf:
+        avant.append(f"{' / '.join(contre_tf)} redevenu{'s' if len(contre_tf) > 1 else ''} {'haussier' if sg == 1 else 'baissier'} (aujourd'hui à contre-courant)")
+    for k in ("h1", "h4"):
+        p = ((tfs.get(k) or {}).get("nuage") or {}).get("pos")
+        if p is not None and p != sg:
+            avant.append(f"prix {'au-dessus du' if sg == 1 else 'sous le'} nuage {lab[k]} en clôture ({'actuellement dans le nuage' if p == 0 else 'actuellement du mauvais côté'})")
+    if "peu de place" in plafond and zo:
+        avant.append(f"{'résistance' if sg == 1 else 'support'} {kk} dégagée en clôture, ou retour vers le niveau d'entrée ci-dessus")
+    if "RSI" in plafond:
+        avant.append("RSI H1 revenu entre 30 et 70 (pas de poursuite d'un mouvement étiré)")
+    if col == "vert":
+        z = zone("h1")
+        a = (tfs.get("h1") or {}).get("atr_pct")
+        if z and a and abs(z["dist_pct"]) > a:
+            avant.append(f"retour vers {z['bas']}–{z['haut']} : le prix est à plus d'1 ATR H1 de l'entrée, ne pas poursuivre")
+        else:
+            avant.append("rien d'autre : signaux alignés, entrée possible sur le niveau ci-dessus")
+    if not avant:
+        avant.append("confirmation sur le niveau d'entrée ci-dessus (clôture M15 / H1 dans le sens du " + nom + ")")
+    return ent, avant
+
+
 @app.get("/api/actif/liste")
 def actif_liste(email: str = Depends(require_user)):
     """v4.651 : actifs proposes dans la fiche actif (PAXG, BTC, puis les actifs suivis)."""
@@ -3764,10 +3916,11 @@ def actif_fiche(ticker: str, email: str = Depends(require_user)):
         verdict = "Tendances CONTRAIRES entre cadres de temps (prudence)"
     else:
         verdict = "Pas de tendance nette"
-    res = {"ticker": t, "prix": px, "variation": var, "flux": flux, "tfs": tfs, "verdict": verdict,
+    concl = {"long": _fiche_conclusion(tfs, "long"), "short": _fiche_conclusion(tfs, "short")}
+    res = {"ticker": t, "prix": px, "variation": var, "flux": flux, "tfs": tfs, "verdict": verdict, "conclusion": concl,
            "ichimoku_resume": {k: {1: "au-dessus", 0: "dans", -1: "sous"}.get(v) for k, v in ich.items()},
            "erreurs": errors or None, "ts": now_ms, "version": be.BOT_VERSION,
-           "avertissement": "Lecture de données publiques, aucune consigne de trading ; le bot n'en tient aucun compte."}
+           "avertissement": "Lecture de données publiques, aucune consigne de trading ; le bot n'en tient aucun compte. Les couleurs mesurent l'alignement des signaux (règles fixes), PAS une probabilité de gain mesurée."}
     _FICHE_CACHE[t] = (_t.time(), res)
     return res
 
