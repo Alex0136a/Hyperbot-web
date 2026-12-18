@@ -2611,3 +2611,21 @@ Correction : texte de la carte `scalp_entree` (l'hypothèse « poursuite » n'es
 - `PAXG` ajouté à `ZONEORD_SYMBOLS` (Auto zone, paper). Le filtre « BTC contre » ne s'applique pas à PAXG (l'or ne suit pas BTC).
 - Nouveau réglage `ZONEORD_COEXIST_ASSETS` (défaut `PAXG`) : sur ces actifs, une position ouverte d'un autre mode (Top-Down, trade manuel) n'empêche plus l'Auto zone de programmer et déclencher un ordre ; seuls les trades Auto zone comptent (un seul trade Auto zone à la fois par actif, un seul sens). Paper seulement, jamais en live. Vider le réglage pour revenir au comportement précédent.
 - Carte de test `paxg_autozone` (cible 30).
+
+## v4.642 — le filtre « BTC contre » s'applique aussi à PAXG
+
+Retrait de l'exemption PAXG de la v4.641 : l'Auto zone n'ouvre pas (et annule) un ordre dont le sens est contraire à la tendance BTC H1, PAXG compris. Seule modification de règle ; carte `paxg_autozone` inchangée (à lire avec ce filtre). Le suivi des entrées manquées (`btc_contre`) mesure ce que ce filtre fait perdre ou éviter.
+
+## v4.643 — pas de trade Auto zone contraire à un trade BTC ouvert (l'or exempté)
+
+- Cas déclencheur (18/12) : TAO long ouvert 19:37 (−4,57 %) pendant que BTC short s'ouvrait à 20:03 (+5,78 %), deux positions Auto zone de sens opposés.
+- Nouveau `ZONEORD_BTC_TRADE_BLOCK` (1) : un ordre Auto zone (hors BTC, hors PAXG) n'est pas programmé, ni déclenché (annulé par `contradiction`), s'il est contraire à un trade BTC Auto zone déjà ouvert (paper). S'ajoute au filtre « BTC H1 contre » existant. Mise à 0 = comportement précédent.
+- PAXG : exemption du filtre BTC rétablie (annule la v4.642) — l'or n'est pas corrélé à BTC ; l'exemption couvre aussi la nouvelle règle.
+- Base (exploratoire, 286 trades Auto zone) : hors BTC, 4 trades ouverts à contre-sens d'un BTC ouvert : −0,72 $ (25 % de gagnants) ; 44 dans le même sens : +5,13 $ (66 %) ; 194 sans BTC ouvert : +1,41 $. n = 4 : trop petit pour conclure, la règle est posée à ta demande.
+- Limite : seul le trade BTC déjà ouvert bloque ; un trade BTC qui s'ouvre après un trade alt contraire (cas TAO/BTC) n'est pas bloqué.
+
+## v4.644 — mesure : trades Auto zone croisant un trade BTC de sens opposé (aucun effet sur le trading)
+
+`manual_trading._manage` inscrit `item["btc_cross"]` (paper, Auto zone, hors BTC) à la première fois qu'un trade BTC Auto zone de sens opposé est ouvert : minutes depuis l'ouverture, déplacement, pic, id et sens du trade BTC, déplacement BTC ; puis suit le pire point (`worst`) et le temps du 1er passage à −1 % (`m1`). CSV : `bx_*`. Carte `auto_croise_btc` (cible 20). Aucune règle de sortie : à juger à 20 cas.
+
+**Déploiement cumulé** : l'utilisateur n'a rien déposé depuis la v4.631 ; ce zip contient donc TOUS les fichiers modifiés des v4.632 à v4.644 dans A_DEPOSER_MODIFIES.

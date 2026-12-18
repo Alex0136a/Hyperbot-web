@@ -2385,6 +2385,23 @@ class ManualTrading:
                     _mi = None
                 item[_key] = {"min": round((time.time() - float(item.get("opened_at") or time.time())) / 60, 1), "move": round(move, 3),
                               "peak": round(float(item.get("peak_pct", 0)), 3), "mi": _mi}
+        if item.get("zone_order") and item.get("mode") != "live":      # v4.644 — OBSERVATION SEULE : trade Auto zone qui croise un trade BTC Auto zone de sens opposé (ex. TAO long pendant BTC short)
+            try:
+                _bx = item.get("btc_cross")
+                if _bx is None and item.get("ticker") != "BTC":
+                    for _o in list(self.items.values()):
+                        if (_o is not item and _o.get("ticker") == "BTC" and _o.get("zone_order") and _o.get("mode") != "live"
+                                and _o.get("status") == "open" and _o.get("direction") != item.get("direction")):
+                            _bx = item["btc_cross"] = {"min": round((time.time() - float(item.get("opened_at") or time.time())) / 60, 1), "move": round(move, 3),
+                                                       "peak": round(float(item.get("peak_pct", 0)), 3), "btc_id": _o.get("id"), "btc_dir": _o.get("direction"),
+                                                       "btc_move": round(float(_o.get("last_move", 0) or 0), 3), "worst": round(move, 3), "m1": None}
+                            break
+                if _bx:
+                    _bx["worst"] = round(min(float(_bx.get("worst", move)), move), 3)      # pire point depuis le croisement
+                    if _bx.get("m1") is None and move <= -1.0:
+                        _bx["m1"] = round((time.time() - float(item.get("opened_at") or time.time())) / 60, 1)      # minutes depuis l ouverture au 1er passage a -1 %
+            except Exception:
+                pass
         if item.get("scalp") or item.get("strategy_source") == "scalp_crypto":      # v4.627 — OBSERVATION SEULE (aucun effet) : gain a +2 / +5 / +10 / +15 min et heure du pic
             _el = (time.time() - float(item.get("opened_at") or time.time())) / 60
             _ob = item.setdefault("scalp_obs", {})

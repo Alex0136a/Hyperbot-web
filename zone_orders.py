@@ -384,8 +384,23 @@ class ZoneOrders:
             return None
         return None
 
+    def btc_trade_against(self, ticker, side, mode="paper"):
+        """v4.643 : raison de refus si un trade Auto zone BTC est DEJA ouvert dans le sens contraire (ex. TAO long alors que BTC est short). L or (PAXG) est exempte : pas de correlation avec BTC. Paper seulement."""
+        try:
+            t = str(ticker).upper()
+            if t in ("BTC", "PAXG") or mode == "live" or not int(float(self.bot.cfg.get("ZONEORD_BTC_TRADE_BLOCK", 1) or 0)):
+                return None
+            for i in list(self.manual.items.values()):
+                if i.get("ticker") == "BTC" and i.get("zone_order") and i.get("mode") != "live" and i.get("status") in ("open", "opening") and i.get("direction") != side:
+                    return f"contraire au trade BTC Auto zone déjà ouvert (BTC {i.get('direction')})"
+        except Exception:
+            return None
+        return None
+
     def contradiction(self, item, v):
-        bw = None if str(item.get("ticker")).upper() == "PAXG" else self.btc_against(item.get("direction"))      # v4.612 : un ordre programme est annule si BTC passe contre lui (v4.641 : pas pour l or, qui ne suit pas BTC)
+        bw = self.btc_against(item.get("direction")) or self.btc_trade_against(item.get("ticker"), item.get("direction"), item.get("mode") or "paper")      # v4.612 : ordre annule si BTC passe contre lui (v4.643 : ou si un trade BTC ouvert est contraire ; l or exempte)
+        if str(item.get("ticker")).upper() == "PAXG":
+            bw = None
         if bw:
             return bw
         """Pur : raison d'annuler un ordre programme (zone cassee, tendance retournee, zone disparue), ou None."""
@@ -735,7 +750,7 @@ class ZoneOrders:
                     msgs.append(f"{side} : ordre déjà programmé")
                     self._miss_note(t, side, "déjà programmé", (v or {}).get("price"))      # v4.629 : mesure seule
                     continue
-                bw = None if str(t).upper() == "PAXG" else self.btc_against(side)      # v4.612 (v4.641 : l or est exempte du filtre BTC)
+                bw = None if str(t).upper() == "PAXG" else (self.btc_against(side) or self.btc_trade_against(t, side))      # v4.612 ; v4.643 : trade BTC ouvert contraire ; l or (PAXG) exempte du filtre BTC
                 if bw:
                     msgs.append(f"{side} : {bw}")
                     self._miss_note(t, side, "btc", (v or {}).get("price"))      # v4.629 : mesure seule

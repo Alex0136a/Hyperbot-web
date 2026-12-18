@@ -1304,6 +1304,7 @@ ADVANCED_SETTINGS = {
     "TRENDF_BE_ARM_PCT":        {"label": "Tendance - point d'equilibre : des que le gain maximal atteint N % du prix, le stop remonte au prix d'entree (0 = desactive)", "default": 3.0},
     "TRENDF_TRAIL_ARM_PCT":     {"label": "Tendance - suiveur serre : des que le gain maximal atteint N % du prix, le stop suit le meilleur prix de pres (0 = desactive)", "default": 8.0},
     "TRENDF_TRAIL_TOL_PCT":     {"label": "Tendance - suiveur serre : tolerance en % du prix d'entree sous le meilleur prix (ex. 1)", "default": 1.0},
+    "ZONEORD_BTC_TRADE_BLOCK":  {"label": "Auto zone - 1 = pas de trade (hors BTC et or) contraire a un trade BTC Auto zone deja ouvert (v4.643)", "default": 1},
     "SELECTION_PENALTY_ON":     {"label": "Selection - actifs alourdis SOL, LINK, TAO (v4.640) : Scalp = note reduite, Auto zone = gain/risque minimal releve, tous passent en dernier (1 = actif, 0 = desactive)", "default": 1},
     "SCALP_PENALTY_SCORE_PTS":  {"label": "Scalp - points retires a la note des actifs alourdis (v4.640)", "default": 8},
     "ZONEORD_PENALTY_RR_EXTRA": {"label": "Auto zone - points ajoutes au gain/risque minimal des actifs alourdis (v4.640)", "default": 0.5},
@@ -1563,7 +1564,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"SCALP_ENTRY_GATE_ON","SELECTION_PENALTY_ON","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"SCALP_ENTRY_GATE_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1694,7 +1695,7 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 5 et 100 %"
     if key in ("TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT") and not 0 <= value <= 50:
         return False, "entre 0 et 50 % (0 = desactive)"
-    if key == "SELECTION_PENALTY_ON" and value not in (0, 1):
+    if key in ("SELECTION_PENALTY_ON", "ZONEORD_BTC_TRADE_BLOCK") and value not in (0, 1):
         return False, "0 ou 1"
     if key == "SCALP_PENALTY_SCORE_PTS" and not 0 <= value <= 40:
         return False, "entre 0 et 40 points"
@@ -2769,6 +2770,7 @@ def _tests_registry():
     t638 = _loc_ts(2026, 12, 17, 21, 30)
     t640 = _loc_ts(2026, 12, 17, 22, 0)
     t641 = _loc_ts(2026, 12, 17, 22, 30)
+    t644 = _loc_ts(2026, 12, 18, 9, 30)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and t620 <= (_iso_ts(h.get("opened_at")) or 0) < t628,
@@ -2821,9 +2823,14 @@ def _tests_registry():
          "filtre": None, "hyp": "Dès +6 % de pic de prix, garder 70 % du pic protège les gains dans la zone 6 à 8 % (où le suiveur serré n'est pas armé) sans couper les tendances qui continuent. Choix de l'utilisateur ; non décidé par le rejeu.",
          "ref": "Rejeu 32 trades Tendance (BTC, ETH, TAO, SUI, shorts, baisse de 7 semaines ; exploratoire) : 70 % dès 6 % = +0,14 point par trade, 1 seul trade concerné ; 70 % dès 5 % = −0,47 point (7 trades, 5 pires). Deux cas ETH observés en direct (pic 6,64 % et 6,29 %) avec 0,64 % puis 0,29 % de gain garanti.",
          "juge": "≥ 40 trades ouverts après le dépôt, par sens et par vague ; compter les trades dont le pic dépasse 6 % (motif « verrou 70 % du pic »), le gain obtenu et le pic atteint ensuite (les trades coupés auraient-ils continué ?). Annulation : TRENDF_LOCK2_ARM_PCT = 0.", "extras": []},
+        {"id": "auto_croise_btc", "nom": "Auto zone — trade alt croisant un trade BTC de sens opposé (sortie anticipée ?)", "version": "v4.644", "depuis": t644, "cible": 20, "source": "manual",
+         "filtre": lambda h: bool(h.get("btc_cross")) and (_iso_ts(h.get("opened_at")) or 0) >= t644,
+         "hyp": "Un trade Auto zone alt qui évolue contre lui pendant qu'un trade BTC Auto zone de sens opposé est ouvert va plus souvent jusqu'au stop de −2 % ; le sortir tôt (ex. à −1 %) coûterait moins que le laisser courir.",
+         "ref": "286 trades Auto zone : 7 trades alt ont croisé un BTC opposé (−0,75 $, 3 gagnants / 4 perdants, pire creux −1,6 %) contre +6,57 $ pour 235 autres. n trop petit ; sorties anticipées déjà testées ailleurs : neutres ou négatives. Aucune règle de sortie posée.",
+         "juge": "≥ 20 cas : pour chaque trade, comparer le résultat final au résultat qu'aurait eu une sortie au 1er passage à −1 % (colonnes bx_*, bx_m1 = minutes à −1 %) ; n'envisager une règle que si la sortie bat le trade laissé courir dans les deux moitiés.", "extras": ["btc_cross."]},
         {"id": "paxg_autozone", "nom": "PAXG (or) en Auto zone — évaluation de l'actif, en parallèle d'un trade Top-Down ou manuel", "version": "v4.641", "depuis": t641, "cible": 30, "source": "manual",
          "filtre": lambda h: str(h.get("ticker") or "").upper() == "PAXG" and bool(h.get("zone_order")) and (_iso_ts(h.get("opened_at")) or 0) >= t641,
-         "hyp": "Les zones Auto zone fonctionnent aussi sur l'or (PAXG) : mêmes règles, filtre BTC retiré (l'or ne suit pas BTC), un trade Auto zone par actif même si Top-Down ou un trade manuel est ouvert.",
+         "hyp": "Les zones Auto zone fonctionnent aussi sur l'or (PAXG) : mêmes règles, sans filtre BTC (l'or ne suit pas BTC), un trade Auto zone par actif même si Top-Down ou un trade manuel est ouvert.",
          "ref": "Aucune : PAXG n'a jamais été tradé en Auto zone. Évaluation de l'actif, paper seulement.",
          "juge": "≥ 30 trades, longs et shorts séparés, par vague ; comparer le net et le taux de gagnants à ceux des autres actifs Auto zone (17/11–17/12 : 129 trades, +7,01 $). Réglage : ZONEORD_COEXIST_ASSETS.", "extras": ["zone_order.kind", "motif"]},
         {"id": "selection_alourdis", "nom": "Sélection — actifs alourdis SOL, LINK, TAO (note Scalp −8, gain/risque Auto zone +0,5, passage en dernier)", "version": "v4.640", "depuis": t640, "cible": 30, "source": "manual",

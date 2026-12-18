@@ -47,7 +47,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.641"
+BOT_VERSION = "4.644"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -1588,6 +1588,7 @@ PROFILE_SWING = {
     "SUPSW_TP_LEV3": 1.0,                 # ... a levier x3 et plus
     "FLOW_RECORDER_ENABLED": 1,           # v4.349 : 1 = enregistre le flux acheteur/vendeur par tranche de 5 min et par actif (lecture seule)
     "FLOW_RECORDER_BIG_TRADE_USD": 5000.0, # v4.349 : seuil d une "grosse" transaction
+    "ZONEORD_BTC_TRADE_BLOCK": 1,                   # v4.643 : 1 = l Auto zone n ouvre pas un trade (hors BTC, hors or) contraire a un trade BTC Auto zone deja ouvert
     "ZONEORD_COEXIST_ASSETS": "PAXG",              # v4.641 : actifs ou l Auto zone (paper) s ouvre meme si Top-Down / un trade manuel est deja ouvert (evaluation de l actif)
     "SELECTION_PENALTY_ON": 1,                      # v4.640 : 1 = actifs alourdis actifs, 0 = desactive
     "SELECTION_PENALTY_ASSETS": "SOL,LINK,TAO",   # v4.640 : actifs alourdis (Scalp : note reduite + passage en dernier ; Auto zone : gain / risque minimal releve + passage en dernier) ; vide = aucun
