@@ -47,7 +47,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.648"
+BOT_VERSION = "4.650"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -811,6 +811,9 @@ CONFIG = {
     # la main sur la surveillance des positions ouvertes (filet de secours si
     # le WebSocket se deconnecte silencieusement). Voir _on_ws_allmids et
     # _maybe_manage_position_via_cycle.
+    "SCALP_RADAR_ON": 1,                 # v4.650 : radar de grappe (observation seule) : instantane quand plusieurs actifs s enclenchent dans le meme sens
+    "SCALP_RADAR_MIN_N": 4,              # v4.650 : nombre minimal d actifs « enclenches » dans le meme sens
+    "SCALP_RADAR_WINDOW_SEC": 300,       # v4.650 : fenetre (s)
     "TRADE_FLOW_REST_MAX_PER_MIN": 15,   # v4.648 : budget d appels REST « recentTrades » par minute quand le flux WebSocket est muet (limite Hyperliquid ~1200 de poids / min / IP)
     "WS_STALE_AFTER_SEC": 10,      # v4.645 : 20 -> 10 s (un flash de quelques secondes ne doit pas passer inapercu)
     # Delai max (s) tolere pour un appel reseau de recuperation des prix

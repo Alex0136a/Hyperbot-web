@@ -1088,6 +1088,8 @@ class ScalpEngine:
         self._zz_t_ok = 0.0
         self._zz_saved = 0.0
         self._zz_dirty = False
+        self.radar_ev = self._radar_load()      # v4.650 : radar de grappe (observation seule)
+        self._radar_cand, self._radar_last, self._radar_saved, self._radar_dirty = {}, {}, 0.0, False
         self.refus_ev = self._refus_load()      # v4.590 : journal des signaux refuses + test fantome (observation seule)
         self._refus_saved = 0.0
         self._refus_dirty = False
@@ -2026,6 +2028,60 @@ class ScalpEngine:
                    ("c_repli_hors", "continuation : repli hors fourchette"), ("c_pas_repli", "continuation : pas de repli, sans élan"),
                    ("c_elan_vol", "continuation : élan sans volume"), ("c_mv1", "continuation : mouvement 1 min contraire"))
 
+    # ── v4.650 : RADAR DE GRAPPE — observation seule (n ouvre, ne bloque, ne modifie rien) ──
+    def _radar_load(self):
+        try:
+            raw = db.get_meta("scalp_radar_grappe", None)
+            v = json.loads(raw) if isinstance(raw, str) else (raw or [])
+            return v if isinstance(v, list) else []
+        except Exception:
+            return []
+
+    def radar_events(self):
+        return list(self.radar_ev)
+
+    def _radar_step(self):
+        """Quand au moins SCALP_RADAR_MIN_N actifs montrent un mouvement 1 min « enclenché » dans le meme sens en moins de SCALP_RADAR_WINDOW_SEC s,
+        inscrit un instantane par actif (prix, contexte H4/H1/M5, verdict du scan, trade pris ou non) puis le rendement a 15 / 30 / 60 min. Ne leve jamais."""
+        try:
+            c = self.cfg
+            if not int(float(c.get("SCALP_RADAR_ON", 1) or 0)):
+                return
+            now = time.time()
+            win = float(c.get("SCALP_RADAR_WINDOW_SEC", 300) or 300)
+            nmin = int(float(c.get("SCALP_RADAR_MIN_N", 4) or 4))
+            mids = getattr(self.bot, "all_mids", None) or {}
+            cand = {t: v for t, v in self._radar_cand.items() if now - v[0] <= win}
+            for side in ("long", "short"):
+                ts = sorted(t for t, v in cand.items() if v[1] == side)
+                if len(ts) >= nmin and now - self._radar_last.get(side, 0) > 600:
+                    self._radar_last[side] = now
+                    opens = [(o[0], o[3]) for o in list(self._opens) if o[1] == side and now - o[0] <= win + 300]
+                    taken_set = {x[1] for x in opens}
+                    rows = []
+                    for t in ts:
+                        vd = self.verdicts.get(t)
+                        rows.append({"t": t, "p": cand[t][2], "ctx": self.ctx_line(t), "why": (str(vd[2])[:160] if vd else None), "taken": t in taken_set,
+                                     "r15": None, "r30": None, "r60": None})
+                    btc = mids.get("BTC")
+                    self.radar_ev.append({"ts": now, "side": side, "n": len(ts), "btc": float(btc) if btc else None, "a": rows})
+                    self._radar_dirty = True
+            for ev in self.radar_ev[-40:]:
+                sg = 1 if ev["side"] == "long" else -1
+                for a in ev["a"]:
+                    for mins, k in ((15, "r15"), (30, "r30"), (60, "r60")):
+                        if a.get(k) is None and now - ev["ts"] >= mins * 60 and a.get("p"):
+                            px = mids.get(a["t"])
+                            if px:
+                                a[k] = round(sg * (float(px) - a["p"]) / a["p"] * 100, 3)
+                                self._radar_dirty = True
+            if self._radar_dirty and now - self._radar_saved > 90:
+                self.radar_ev = self.radar_ev[-300:]
+                db.set_meta("scalp_radar_grappe", json.dumps(self.radar_ev))
+                self._radar_saved, self._radar_dirty = now, False
+        except Exception as e:
+            self.last_error = f"radar de grappe : {type(e).__name__}: {e}"
+
     def _refus_load(self):
         try:
             raw = db.get_meta("scalp_refus_shadow", None)
@@ -2724,6 +2780,8 @@ class ScalpEngine:
                     if mvd:
                         sd_ = "long" if mvd["net"] > 0 else "short"
                         st_, nt_ = move_state(mvd, sd_, K)
+                        if st_ == "enclenché":
+                            self._radar_cand[t] = (time.time(), sd_, float((self.bot.all_mids or {}).get(t) or 0) or None)      # v4.650
                         mv_txt = f" · mouvement 1 min : {st_ if st_ != 'absent' else 'absent'} {mvd['dir']} ({mvd['net']:+.2f} % / 5 min, efficacité {mvd['eff']:.2f})"
                 except Exception:
                     mv_txt = ""
@@ -2764,6 +2822,7 @@ class ScalpEngine:
             print(f"[SCALP] {self.last_error}")
         finally:
             self._busy = False
+            self._radar_step()      # v4.650
 
     # ── v4.442 : correlation, largeur du marche, grappe ──
     def _regime(self):
@@ -4279,6 +4338,20 @@ class ScalpEngine:
     def _take(self, t, sig):
         c = self.cfg
         mode = "live" if c.get("SCALP_MODE") == "live" else "paper"
+        if t in self._penal_set() and sig.get("score_brut") is None:      # v4.649 : actif alourdi : la note est reduite AUSSI pour la continuation (qui passait directement ici, sans la boucle de scan) et les autres chemins
+            pts = float(c.get("SCALP_PENALTY_SCORE_PTS", 8) or 0)
+            try:
+                if pts > 0 and sig.get("score") is not None:
+                    K_ = self.thresholds()
+                    sig["score_brut"] = sig["score"]
+                    sig["score"] = sig["score"] - pts
+                    need = K_.get("min_score_short", 0) if sig.get("side") == "short" else K_.get("min_score", 0)
+                    if sig["score"] < need:
+                        self._ev("refus", t, f"{sig['kind']} {sig['side']} refusé : actif alourdi (note {sig['score_brut']:.0f} − {pts:g} = {sig['score']:.0f} < {need:.0f})")
+                        self._refus_note(t, sig, "penal")
+                        return
+            except Exception:
+                pass
         why_gate, gate_m = self._entry_gate(t, sig)      # v4.638 : « entree quand » des shorts (paper et live, comme les autres filtres)
         if why_gate:
             self._ev("refus", t, f"{sig['kind']} {sig['side']} refusé : {why_gate}")

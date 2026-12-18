@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.648";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.650";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1291,6 +1291,17 @@ function ScalpPanel({ token }) {
     const u = URL.createObjectURL(blob), a = document.createElement("a");
     a.href = u; a.download = "suivi_par_actif.csv"; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u);
   };
+  const dlRadar = async () => {      // v4.650 : radar de grappe (CSV)
+    try {
+      const r = await apiCall("/api/scalp/radar","GET",null,token);
+      const f = v => (v===null||v===undefined) ? "" : String(v).replace(/;/g,",").replace(".",",");
+      const head = ["heure","sens","n_actifs","btc","actif","prix","contexte","verdict_du_scan","trade_pris","rend15_pct","rend30_pct","rend60_pct"];
+      const rows = (r.events||[]).flatMap(e => (e.a||[]).map(a => [new Date(e.ts*1000).toLocaleString("fr-FR"),e.side,e.n,e.btc,a.t,a.p,a.ctx,a.why,a.taken?"oui":"non",a.r15,a.r30,a.r60].map(f).join(";")));
+      const blob = new Blob(["\uFEFF" + [head.join(";"), ...rows].join("\r\n")], {type:"text/csv;charset=utf-8;"});
+      const u = URL.createObjectURL(blob), a2 = document.createElement("a");
+      a2.href = u; a2.download = "radar_grappe_scalp.csv"; document.body.appendChild(a2); a2.click(); a2.remove(); URL.revokeObjectURL(u);
+    } catch(e) { alert(e.message); }
+  };
   const [ichi, setIchi] = useState(null);
   const [ichiBusy, setIchiBusy] = useState(false);
   const loadIchi = async () => {      // v4.632 : Ichimoku par actif (PAXG inclus), lecture seule
@@ -1600,6 +1611,7 @@ function ScalpPanel({ token }) {
             <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginTop:4}}>
               <button style={MT.btn("#a78bfa")} disabled={suiviBusy} onClick={loadSuivi}>{suiviBusy ? "Calcul…" : (suivi ? "↻ Actualiser" : "Calculer")}</button>
               {suivi && <button style={MT.btn("#60a5fa")} onClick={dlSuivi}>⬇ CSV suivi par actif</button>}
+              <button style={MT.btn("#34d399")} onClick={dlRadar}>⬇ CSV radar de grappe</button>
             </div>
             {suivi && Object.entries(suivi.modes||{}).map(([m,g])=><div key={m} style={{marginTop:8}}>
               <div style={{fontWeight:700,color:"#e2e8f0"}}>{m} — {g.n} trades, net {g.net>=0?"+":""}{g.net} $</div>

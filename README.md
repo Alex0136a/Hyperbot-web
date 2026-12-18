@@ -2663,3 +2663,17 @@ Constat (journal 18/12 12:35 : « Échec récupération flux de transactions : (
 - `ws_diag` : `flux_trades_ws_vivant`, `dernier_trade_ws_il_y_a_s`, `pause_rest_jusqu_a`.
 - Cause racine NON corrigée ici : pourquoi le flux WebSocket est muet (connexion fermée ? abonnement refusé ?). Lire dans le journal les lignes « 🔌 WebSocket : connexion fermée (code …) » (v4.645) et `ws_diag`.
 - Effet de bord : pendant la coupure, la pression de flux de la plupart des actifs n'est pas mise à jour (aucune lecture plutôt qu'une erreur) ; aucun changement de règle de trading.
+
+## v4.649 — l'alourdissement SOL / LINK / TAO couvre aussi le Scalp « continuation »
+
+Constat (historique Scalp 18/12) : LINK #2972 (long, continuation, note 83) ouvert à 12:45 sans aucune trace d'alourdissement (`penal_brut` / `penal_net` vides) : le mode continuation appelle directement `_take`, sans passer par la boucle de scan où la v4.640 déduisait les points. Correction : la déduction de note (`SCALP_PENALTY_SCORE_PTS`) et le contrôle du seuil sont refaits dans `_take` si la note brute n'a pas déjà été réduite (aucun double comptage). Limite connue : `SCALP_MIN_SCORE` = 0 par défaut pour les longs, donc la déduction ne refuse aucun long (elle ne fait que réduire la note affichée) ; pour les shorts le seuil est 62.
+
+## v4.650 — Scalp : radar de grappe (mesure seule) — inclut la v4.649
+
+Demande : savoir que les situations de marché corrélé sont bien captées par le bot, même quand un seul actif est tradé (ex. 18/12 12:45 : LINK seul, les autres actifs bloqués par le contexte H4/H1).
+
+- Quand au moins `SCALP_RADAR_MIN_N` (4) actifs ont un mouvement 1 min « enclenché » dans le même sens en moins de `SCALP_RADAR_WINDOW_SEC` (300 s), le Scalp inscrit une **grappe** (au plus une par sens toutes les 10 min) : un instantané par actif (prix, contexte H4 / H1 / M5 et verdict, verdict du scan, trade pris ou non) puis le rendement dans le sens du mouvement à 15 / 30 / 60 min.
+- Stockage : `db.set_meta("scalp_radar_grappe")` (300 grappes max). Lecture : `GET /api/scalp/radar` (événements + résumé pris / non pris : n, rendement moyen à 60 min, % de gagnants) ; bouton « ⬇ CSV radar de grappe » dans la carte « SUIVI PAR ACTIF » du panneau Scalp.
+- Aucun effet sur le trading. Réglage : `SCALP_RADAR_ON` (1 / 0).
+- À lire à ≥ 20 grappes : les actifs non pris (filtre H4/H1, alourdissement, etc.) auraient-ils rapporté plus ou moins que les pris ? Seulement alors on pourra discuter d'un assouplissement.
+- Contient aussi la v4.649 (alourdissement SOL / LINK / TAO couvrant la continuation).

@@ -1305,6 +1305,9 @@ ADVANCED_SETTINGS = {
     "TRENDF_TRAIL_ARM_PCT":     {"label": "Tendance - suiveur serre : des que le gain maximal atteint N % du prix, le stop suit le meilleur prix de pres (0 = desactive)", "default": 8.0},
     "TRENDF_TRAIL_TOL_PCT":     {"label": "Tendance - suiveur serre : tolerance en % du prix d'entree sous le meilleur prix (ex. 1)", "default": 1.0},
     "ZONEORD_BTC_TRADE_BLOCK":  {"label": "Auto zone - 1 = pas de trade (hors BTC et or) contraire a un trade BTC Auto zone deja ouvert (v4.643)", "default": 1},
+    "SCALP_RADAR_ON":           {"label": "Scalp - radar de grappe (v4.650, observation seule) : 1 = actif", "default": 1},
+    "SCALP_RADAR_MIN_N":        {"label": "Scalp - radar de grappe : nombre minimal d'actifs enclenches dans le meme sens (v4.650)", "default": 4},
+    "SCALP_RADAR_WINDOW_SEC":   {"label": "Scalp - radar de grappe : fenetre en secondes (v4.650)", "default": 300},
     "SELECTION_PENALTY_ON":     {"label": "Selection - actifs alourdis SOL, LINK, TAO (v4.640) : Scalp = note reduite, Auto zone = gain/risque minimal releve, tous passent en dernier (1 = actif, 0 = desactive)", "default": 1},
     "SCALP_PENALTY_SCORE_PTS":  {"label": "Scalp - points retires a la note des actifs alourdis (v4.640)", "default": 8},
     "ZONEORD_PENALTY_RR_EXTRA": {"label": "Auto zone - points ajoutes au gain/risque minimal des actifs alourdis (v4.640)", "default": 0.5},
@@ -1567,7 +1570,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"TRENDF_STRUCT_EXIT_ON","SCALP_ENTRY_GATE_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"TRENDF_STRUCT_EXIT_ON","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1698,6 +1701,12 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 5 et 100 %"
     if key in ("TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT") and not 0 <= value <= 50:
         return False, "entre 0 et 50 % (0 = desactive)"
+    if key == "SCALP_RADAR_ON" and value not in (0, 1):
+        return False, "0 ou 1"
+    if key == "SCALP_RADAR_MIN_N" and not 2 <= value <= 20:
+        return False, "entre 2 et 20"
+    if key == "SCALP_RADAR_WINDOW_SEC" and not 60 <= value <= 1800:
+        return False, "entre 60 et 1800 s"
     if key in ("SELECTION_PENALTY_ON", "ZONEORD_BTC_TRADE_BLOCK") and value not in (0, 1):
         return False, "0 ou 1"
     if key == "SCALP_PENALTY_SCORE_PTS" and not 0 <= value <= 40:
@@ -3653,6 +3662,17 @@ def candles_export(tickers: str, tf: str = "1h", days: int = 30, email: str = De
 def scalp_zz_events(email: str = Depends(require_user)):
     """v4.597 : pivots ZigZag confirmes M15 / H1 + rendement apres confirmation (observation seule)."""
     return {"events": bot.manual.scalp.zz_events(), "summary": bot.manual.scalp.zz_summary()}
+
+
+@app.get("/api/scalp/radar")
+def scalp_radar(email: str = Depends(require_user)):
+    """v4.650 : radar de grappe du Scalp (observation seule) : evenements + resume (ce que le bot a vu, pris ou non, et le rendement a 15 / 30 / 60 min)."""
+    ev = bot.manual.scalp.radar_events()
+    rows = [a for e in ev for a in e["a"]]
+    def agg(sel):
+        r60 = [a["r60"] for a in sel if a.get("r60") is not None]
+        return {"n": len(sel), "n60": len(r60), "moy60_pct": round(sum(r60) / len(r60), 3) if r60 else None, "gagnants60_pct": round(sum(1 for x in r60 if x > 0) / len(r60) * 100) if r60 else None}
+    return {"events": ev, "summary": {"grappes": len(ev), "tous": agg(rows), "pris": agg([a for a in rows if a.get("taken")]), "non_pris": agg([a for a in rows if not a.get("taken")])}}
 
 
 @app.get("/api/scalp/refus_events")
