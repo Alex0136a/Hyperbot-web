@@ -2605,3 +2605,9 @@ Carte « Enregistreur de flux » : trois boutons, **7 jours**, **30 jours** et *
 - Carte `selection_alourdis` (cible 30). Attention : 11 à 19 trades par actif en Auto zone, SOL et LINK changent de signe d'une moitié à l'autre en Scalp → risque de surajustement ; on ne conclut qu'à ≥ 30 trades avec le même signe dans les deux moitiés.
 
 Correction : texte de la carte `scalp_entree` (l'hypothèse « poursuite » n'est pas confirmée).
+
+## v4.641 — PAXG (or) en Auto zone, en parallèle d'un trade Top-Down
+
+- `PAXG` ajouté à `ZONEORD_SYMBOLS` (Auto zone, paper). Le filtre « BTC contre » ne s'applique pas à PAXG (l'or ne suit pas BTC).
+- Nouveau réglage `ZONEORD_COEXIST_ASSETS` (défaut `PAXG`) : sur ces actifs, une position ouverte d'un autre mode (Top-Down, trade manuel) n'empêche plus l'Auto zone de programmer et déclencher un ordre ; seuls les trades Auto zone comptent (un seul trade Auto zone à la fois par actif, un seul sens). Paper seulement, jamais en live. Vider le réglage pour revenir au comportement précédent.
+- Carte de test `paxg_autozone` (cible 30).

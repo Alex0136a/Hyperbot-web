@@ -10,7 +10,7 @@ import threading
 
 import mtf_analysis as mtf
 
-DEFAULTS = {"ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_LOCK_ARM_FRAC": 0.33, "ZONEORD_LOCK_FRACTION": 0.5, "ZONEORD_HOLD_H": 6, "ZONEORD_RECENT_ON": 1, "ZONEORD_REC_GRACE_H": 2.0, "ZONEORD_REC_TREND_H1": 1, "ZONEORD_REC_HOURS": 10, "ZONEORD_REC_MIN_VISITS": 2, "ZONEORD_REC_MERGE_ATR": 0.6, "ZONEORD_REC_ZONE_WIDTH_ATR": 2.0, "ZONEORD_REC_MAX_DIST_FRAC": 0.6, "ZONEORD_REC_MIN_RANGE_ATR": 6.0, "ZONEORD_REC_SL_ATR": 1.0, "ZONEORD_REC_BREAK_ATR": 1.0, "ZONEORD_M15_COUNTER_BLOCK": 1, "ZONEORD_JOURNAL_ON": 1, "ZONEORD_REC_EXPIRY_H": 4, "ZONEORD_BTC_ON": 1, "ZONEORD_TREND_ON": 1, "ZONEORD_TREND_SL_PCT": 2.0, "ZONEORD_TREND_TP_PCT": 6.0, "ZONEORD_TREND_LOCK_ARM": 2.0, "ZONEORD_TREND_LOCK_FRAC": 0.5, "ZONEORD_TREND_LOCK2_ARM": 4.0, "ZONEORD_TREND_LOCK2_FRAC": 0.8, "ZONEORD_TREND_HOLD_H": 24, "ZONEORD_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI", "SOL", "LINK", "AAVE"], "ZONEORD_ZONE_MAX_WIDTH_ATR": 1.0, "ZONEORD_ZONE_H4": 1, "ZONEORD_MIN_TOUCHES": 2, "ZONEORD_MIN_DIST_ATR": 0.1, "ZONEORD_SL_MAX_ATR": 1.0, "ZONEORD_MAX_DIST_ATR": 1.5,
+DEFAULTS = {"ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_LOCK_ARM_FRAC": 0.33, "ZONEORD_LOCK_FRACTION": 0.5, "ZONEORD_HOLD_H": 6, "ZONEORD_RECENT_ON": 1, "ZONEORD_REC_GRACE_H": 2.0, "ZONEORD_REC_TREND_H1": 1, "ZONEORD_REC_HOURS": 10, "ZONEORD_REC_MIN_VISITS": 2, "ZONEORD_REC_MERGE_ATR": 0.6, "ZONEORD_REC_ZONE_WIDTH_ATR": 2.0, "ZONEORD_REC_MAX_DIST_FRAC": 0.6, "ZONEORD_REC_MIN_RANGE_ATR": 6.0, "ZONEORD_REC_SL_ATR": 1.0, "ZONEORD_REC_BREAK_ATR": 1.0, "ZONEORD_M15_COUNTER_BLOCK": 1, "ZONEORD_JOURNAL_ON": 1, "ZONEORD_REC_EXPIRY_H": 4, "ZONEORD_BTC_ON": 1, "ZONEORD_TREND_ON": 1, "ZONEORD_TREND_SL_PCT": 2.0, "ZONEORD_TREND_TP_PCT": 6.0, "ZONEORD_TREND_LOCK_ARM": 2.0, "ZONEORD_TREND_LOCK_FRAC": 0.5, "ZONEORD_TREND_LOCK2_ARM": 4.0, "ZONEORD_TREND_LOCK2_FRAC": 0.8, "ZONEORD_TREND_HOLD_H": 24, "ZONEORD_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI", "SOL", "LINK", "AAVE", "PAXG"], "ZONEORD_ZONE_MAX_WIDTH_ATR": 1.0, "ZONEORD_ZONE_H4": 1, "ZONEORD_MIN_TOUCHES": 2, "ZONEORD_MIN_DIST_ATR": 0.1, "ZONEORD_SL_MAX_ATR": 1.0, "ZONEORD_MAX_DIST_ATR": 1.5,
             "ZONEORD_CONFIRM_PCT": 0.1, "ZONEORD_SL_BUFFER_ATR": 0.3, "ZONEORD_SL_MAX_PCT": 6.0, "ZONEORD_MIN_RR": 1.5, "ZONEORD_MAX_RR": 4.0, "ZONEORD_TP_BUFFER_PCT": 0.3,
             "ZONEORD_NOTIONAL_USD": 60.0, "ZONEORD_LEVERAGE": 3, "ZONEORD_MAX_ORDERS": 5, "ZONEORD_EXPIRY_H": 48, "ZONEORD_BREAK_ATR": 0.5, "ZONEORD_TRAIL_PCT": 1.0}
 
@@ -385,7 +385,7 @@ class ZoneOrders:
         return None
 
     def contradiction(self, item, v):
-        bw = self.btc_against(item.get("direction"))      # v4.612 : un ordre programme est annule si BTC passe contre lui
+        bw = None if str(item.get("ticker")).upper() == "PAXG" else self.btc_against(item.get("direction"))      # v4.612 : un ordre programme est annule si BTC passe contre lui (v4.641 : pas pour l or, qui ne suit pas BTC)
         if bw:
             return bw
         """Pur : raison d'annuler un ordre programme (zone cassee, tendance retournee, zone disparue), ou None."""
@@ -414,11 +414,33 @@ class ZoneOrders:
                 return "la zone n'existe plus (zones recalculées)"
         return None
 
+    def _coexist(self, ticker, mode="paper"):
+        """v4.641 : actifs ou l Auto zone (PAPER seulement) s ouvre meme si un autre mode (Top-Down, manuel...) a deja une position : pour evaluer l actif.
+        Un seul trade Auto zone a la fois par actif reste la regle. Jamais en live."""
+        try:
+            if mode != "paper":
+                return False
+            lst = {x.strip().upper() for x in str(self.bot.cfg.get("ZONEORD_COEXIST_ASSETS", "PAXG") or "").split(",") if x.strip()}
+            return str(ticker).upper() in lst
+        except Exception:
+            return False
+
+    def _busy_for(self, ticker):
+        """v4.641 : actif occupe ? Pour les actifs en coexistence, seuls les trades Auto zone comptent."""
+        if not self._coexist(ticker):
+            return self.manual.ticker_busy(ticker)
+        try:
+            return any(i.get("ticker") == ticker and i.get("zone_order") and i.get("mode") != "live" and i.get("status") in ("opening", "open", "closing")
+                       for i in list(self.manual.items.values()))
+        except Exception:
+            return True
+
     def _other_position(self, item):
         """Vrai si une AUTRE position (ouverte ou en cours d'ouverture) existe sur le meme actif : un ordre sur zone n'en ouvre pas une seconde, surtout pas en sens inverse."""
         try:
+            co = self._coexist(item.get("ticker"), item.get("mode") or "paper")      # v4.641 : actif en coexistence : seules les positions Auto zone comptent
             return any(i is not item and i.get("ticker") == item.get("ticker") and i.get("status") in ("open", "opening") and i.get("mode") == item.get("mode")
-                       for i in list(self.manual.items.values()))
+                       and (not co or i.get("zone_order")) for i in list(self.manual.items.values()))
         except Exception:
             return False
 
@@ -713,7 +735,7 @@ class ZoneOrders:
                     msgs.append(f"{side} : ordre déjà programmé")
                     self._miss_note(t, side, "déjà programmé", (v or {}).get("price"))      # v4.629 : mesure seule
                     continue
-                bw = self.btc_against(side)      # v4.612
+                bw = None if str(t).upper() == "PAXG" else self.btc_against(side)      # v4.612 (v4.641 : l or est exempte du filtre BTC)
                 if bw:
                     msgs.append(f"{side} : {bw}")
                     self._miss_note(t, side, "btc", (v or {}).get("price"))      # v4.629 : mesure seule
@@ -728,7 +750,7 @@ class ZoneOrders:
                     msgs.append(f"{side} : {why}")
                     self._miss_note(t, side, why, (v or {}).get("price"))      # v4.629 : mesure seule
                     continue
-                if self.manual.ticker_busy(t):
+                if self._busy_for(t):
                     msgs.append(f"{side} : position déjà ouverte")
                     self._miss_note(t, side, "position déjà ouverte", (v or {}).get("price"))      # v4.629 : mesure seule
                     continue

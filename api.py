@@ -2768,6 +2768,7 @@ def _tests_registry():
     t637 = _loc_ts(2026, 12, 17, 21, 30)
     t638 = _loc_ts(2026, 12, 17, 21, 30)
     t640 = _loc_ts(2026, 12, 17, 22, 0)
+    t641 = _loc_ts(2026, 12, 17, 22, 30)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and t620 <= (_iso_ts(h.get("opened_at")) or 0) < t628,
@@ -2820,6 +2821,11 @@ def _tests_registry():
          "filtre": None, "hyp": "Dès +6 % de pic de prix, garder 70 % du pic protège les gains dans la zone 6 à 8 % (où le suiveur serré n'est pas armé) sans couper les tendances qui continuent. Choix de l'utilisateur ; non décidé par le rejeu.",
          "ref": "Rejeu 32 trades Tendance (BTC, ETH, TAO, SUI, shorts, baisse de 7 semaines ; exploratoire) : 70 % dès 6 % = +0,14 point par trade, 1 seul trade concerné ; 70 % dès 5 % = −0,47 point (7 trades, 5 pires). Deux cas ETH observés en direct (pic 6,64 % et 6,29 %) avec 0,64 % puis 0,29 % de gain garanti.",
          "juge": "≥ 40 trades ouverts après le dépôt, par sens et par vague ; compter les trades dont le pic dépasse 6 % (motif « verrou 70 % du pic »), le gain obtenu et le pic atteint ensuite (les trades coupés auraient-ils continué ?). Annulation : TRENDF_LOCK2_ARM_PCT = 0.", "extras": []},
+        {"id": "paxg_autozone", "nom": "PAXG (or) en Auto zone — évaluation de l'actif, en parallèle d'un trade Top-Down ou manuel", "version": "v4.641", "depuis": t641, "cible": 30, "source": "manual",
+         "filtre": lambda h: str(h.get("ticker") or "").upper() == "PAXG" and bool(h.get("zone_order")) and (_iso_ts(h.get("opened_at")) or 0) >= t641,
+         "hyp": "Les zones Auto zone fonctionnent aussi sur l'or (PAXG) : mêmes règles, filtre BTC retiré (l'or ne suit pas BTC), un trade Auto zone par actif même si Top-Down ou un trade manuel est ouvert.",
+         "ref": "Aucune : PAXG n'a jamais été tradé en Auto zone. Évaluation de l'actif, paper seulement.",
+         "juge": "≥ 30 trades, longs et shorts séparés, par vague ; comparer le net et le taux de gagnants à ceux des autres actifs Auto zone (17/11–17/12 : 129 trades, +7,01 $). Réglage : ZONEORD_COEXIST_ASSETS.", "extras": ["zone_order.kind", "motif"]},
         {"id": "selection_alourdis", "nom": "Sélection — actifs alourdis SOL, LINK, TAO (note Scalp −8, gain/risque Auto zone +0,5, passage en dernier)", "version": "v4.640", "depuis": t640, "cible": 30, "source": "manual",
          "filtre": lambda h: str(h.get("ticker") or "").upper() in ("SOL", "LINK", "TAO") and (_iso_ts(h.get("opened_at")) or 0) >= t640 and (_is_scalp_row(h) or bool(h.get("zone_order"))),
          "hyp": "SOL, LINK et TAO perdent plus que les autres actifs (Auto zone : −5,10 $ pour 59 trades contre +12,11 $ pour 70 autres ; Scalp : TAO −5,34 $ à 17 % de gagnants). Les rendre plus difficiles à prendre et les faire passer après les autres dans les grappes améliore le résultat de ces actifs et du total.",
