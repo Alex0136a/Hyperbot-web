@@ -47,7 +47,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.647"
+BOT_VERSION = "4.648"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -811,6 +811,7 @@ CONFIG = {
     # la main sur la surveillance des positions ouvertes (filet de secours si
     # le WebSocket se deconnecte silencieusement). Voir _on_ws_allmids et
     # _maybe_manage_position_via_cycle.
+    "TRADE_FLOW_REST_MAX_PER_MIN": 15,   # v4.648 : budget d appels REST « recentTrades » par minute quand le flux WebSocket est muet (limite Hyperliquid ~1200 de poids / min / IP)
     "WS_STALE_AFTER_SEC": 10,      # v4.645 : 20 -> 10 s (un flash de quelques secondes ne doit pas passer inapercu)
     # Delai max (s) tolere pour un appel reseau de recuperation des prix
     # (get_prices). Au-dela, l appel est ABANDONNE (thread daemon laisse
@@ -5642,12 +5643,34 @@ class BotEngine:
         PRESSION DIRECTIONNELLE reelle (qui frappe le marche, pas
         seulement combien). Retourne une liste de dicts bruts, ou [] en
         cas d echec."""
+        now_ts0 = time.time()
+        if now_ts0 < getattr(self, "_rest_trades_pause_until", 0):      # v4.648 : pause apres un 429 (limite de debit Hyperliquid) : aucun appel
+            return []
+        win = getattr(self, "_rest_trades_calls", None)
+        if win is None:
+            win = self._rest_trades_calls = deque()
+        while win and now_ts0 - win[0] > 60:
+            win.popleft()
+        if len(win) >= int(self.cfg.get("TRADE_FLOW_REST_MAX_PER_MIN", 15)):      # v4.648 : budget d appels REST de repli par minute (chaque appel info pese ~20 sur 1200 / min / IP)
+            return []
+        win.append(now_ts0)
         try:
             raw = self.info.post("/info", {"type": "recentTrades", "coin": ticker})
+            self._rest_trades_429 = 0
             if not raw or not isinstance(raw, list):
                 return []
             return [{"sz": r.get("sz"), "side": r.get("side"), "t": r.get("time")} for r in raw[:count]]
         except Exception as e:
+            _is429 = (getattr(e, "args", None) and e.args and e.args[0] == 429) or "429" in str(e)[:12]
+            if _is429:      # v4.648 : limite de debit : pause croissante 30, 60, 120... 600 s au lieu de marteler l API (qui pourrait aussi refuser des ordres / prix)
+                n429 = int(getattr(self, "_rest_trades_429", 0)) + 1
+                self._rest_trades_429 = n429
+                pause = min(600, 30 * (2 ** (n429 - 1)))
+                self._rest_trades_pause_until = time.time() + pause
+                if time.time() - getattr(self, "_rest_429_logged", 0) > 300:
+                    self._rest_429_logged = time.time()
+                    self.emit("log", {"msg": f"⚠️ Limite de debit Hyperliquid (429) sur le flux de transactions REST : pause {pause}s ; flux WebSocket vivant = {self._trade_flow_ws_alive()}.", "level": "warn"})
+                return []
             # v4.262 — SUR DEMANDE EXPLICITE : rendu VISIBLE dans l
             # interface (pas seulement les logs bruts Railway, que l
             # utilisateur ne consulte pas systematiquement) — throttle a
@@ -5722,6 +5745,11 @@ class BotEngine:
             return False
         dead_after = self.cfg.get("TRADE_FLOW_WS_DEAD_SEC", 120)
         last_any = getattr(self, "_ws_trades_last_any", None)
+        if last_any is not None and time.time() - last_any >= dead_after and not getattr(self, "_ws_trades_dead_logged", False):
+            self._ws_trades_dead_logged = True      # v4.648 : une seule fois par coupure : le flux de transactions WebSocket est considere mort, le repli REST demarre
+            self.emit("log", {"msg": f"⚠️ Flux de transactions WebSocket muet depuis {time.time() - last_any:.0f}s — repli REST limite (budget {self.cfg.get('TRADE_FLOW_REST_MAX_PER_MIN', 15)} appels/min).", "level": "warn"})
+        if last_any is not None and time.time() - last_any < dead_after:
+            self._ws_trades_dead_logged = False
         if last_any is None:
             # abonnement recent : on laisse le temps aux premieres donnees
             return time.time() - subscribed_at < dead_after
@@ -5741,7 +5769,7 @@ class BotEngine:
             if cache is None:
                 cache = self._rest_trades_cache = {}
             hit = cache.get(ticker)
-            if hit and time.time() - hit[0] < 20:
+            if hit and time.time() - hit[0] < 45:      # v4.648 : 20 -> 45 s
                 source = hit[1]
             else:
                 source = self._fetch_recent_trades(ticker, count=2000)
@@ -7852,6 +7880,8 @@ class BotEngine:
             return {"gen": _WS_DIAG["gen"], "age_s": round(now - _WS_DIAG["opened_at"]) if _WS_DIAG["opened_at"] else None,
                     "msgs": n, "moy_ms": round(_WS_DIAG["sum_ms"] / n, 2) if n else None, "max_ms": round(_WS_DIAG["max_ms"], 1), "lents_200ms": _WS_DIAG["slow"],
                     "dernier_msg_il_y_a_s": round(now - _WS_DIAG["last_msg"], 1) if _WS_DIAG["last_msg"] else None,
+                    "flux_trades_ws_vivant": self._trade_flow_ws_alive(), "dernier_trade_ws_il_y_a_s": round(now - self._ws_trades_last_any, 1) if getattr(self, "_ws_trades_last_any", None) else None,
+                    "pause_rest_jusqu_a": getattr(self, "_rest_trades_pause_until", 0) or None,
                     "reconnexions": getattr(self, "_ws_reconn_ok", 0), "echecs": getattr(self, "_ws_reconn_fail", 0),
                     "evenements": [{"t": e["ts"], "kind": e["kind"], "text": e["text"]} for e in list(_WS_DIAG["events"])[-8:]]}
         except Exception:

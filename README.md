@@ -2652,3 +2652,14 @@ Constat (fichier `performance_trend_follow_2026-12-18`) : depuis v4.617 le notio
   - Rejetés : H4 clôture contre l'EMA50 (−1,9 $, coupe un gagnant de +8,5 $), flux net 12 h contre le trade (−7,9 $, 7 gagnants coupés), retournement H1 contre l'EMA50 (souvent déjà vrai à l'entrée : coupe SUI #13297 +8,5 $).
   - TAO #13272 : la sortie serait venue à −3,3 % de prix (≈ −4,1 $ au lieu de −7,2 $) : utile mais tardive. BTC #13434 non évalué (flux arrêté avant sa fin). n petit, in-sample : à confirmer à 20 trades.
 - Carte `tendance_structure` (cible 20).
+
+## v4.648 — flux de transactions : fin des erreurs 429 (limite de débit Hyperliquid)
+
+Constat (journal 18/12 12:35 : « Échec récupération flux de transactions : (429, …) » sur XRP, AAVE…) : quand le flux WebSocket « trades » est muet depuis plus de 120 s (`_trade_flow_ws_alive`), le bot retombe sur l'appel REST `recentTrades` pour **chaque** actif suivi (≈ 30) toutes les 20 s. Chaque appel pèse ≈ 20 sur une limite d'environ 1 200 / minute / IP : ≈ 1 800 par minute → 429 garanti. Risque : la même limite peut aussi refuser des appels utiles (prix, ordres, stops).
+
+- Budget de repli : `TRADE_FLOW_REST_MAX_PER_MIN` (15) appels REST « recentTrades » par minute (fenêtre glissante) ; cache par actif 20 → 45 s.
+- Sur un 429 : pause croissante 30, 60, 120 … 600 s (aucun appel pendant la pause), un seul message par 5 min ; remise à zéro dès un appel réussi.
+- Nouveau message unique par coupure : « Flux de transactions WebSocket muet depuis N s — repli REST limité ».
+- `ws_diag` : `flux_trades_ws_vivant`, `dernier_trade_ws_il_y_a_s`, `pause_rest_jusqu_a`.
+- Cause racine NON corrigée ici : pourquoi le flux WebSocket est muet (connexion fermée ? abonnement refusé ?). Lire dans le journal les lignes « 🔌 WebSocket : connexion fermée (code …) » (v4.645) et `ws_diag`.
+- Effet de bord : pendant la coupure, la pression de flux de la plupart des actifs n'est pas mise à jour (aucune lecture plutôt qu'une erreur) ; aucun changement de règle de trading.
