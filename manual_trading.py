@@ -2376,6 +2376,15 @@ class ManualTrading:
             item["rv042"] = round(move, 3)
             item["rv042_peak"] = round(item["peak_pct"], 3)
             item["rv042_min"] = round((time.time() - float(item.get("opened_at") or time.time())) / 60, 1)
+        for _lvl, _key in ((0.5, "stress5"), (1.0, "stress10")):      # v4.640 — OBSERVATION SEULE (aucun effet) : etat du marche la 1re fois que le trade passe a -0,5 % puis -1 % contre nous
+            if move <= -_lvl and _key not in item:
+                try:
+                    _mc = getattr(scalp_crypto, "micro_ctx", None)
+                    _mi = _mc.build(self.bot, item["ticker"], price=price, with_l2=False, cache_only=True) if _mc is not None else None
+                except Exception:
+                    _mi = None
+                item[_key] = {"min": round((time.time() - float(item.get("opened_at") or time.time())) / 60, 1), "move": round(move, 3),
+                              "peak": round(float(item.get("peak_pct", 0)), 3), "mi": _mi}
         if item.get("scalp") or item.get("strategy_source") == "scalp_crypto":      # v4.627 — OBSERVATION SEULE (aucun effet) : gain a +2 / +5 / +10 / +15 min et heure du pic
             _el = (time.time() - float(item.get("opened_at") or time.time())) / 60
             _ob = item.setdefault("scalp_obs", {})

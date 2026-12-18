@@ -2674,7 +2674,8 @@ class ScalpEngine:
             btc = self._btc_change()
             maxo = int(self.cfg.get("SCALP_MAX_OPEN", 0))       # v4.422 : 0 = pas de plafond (en live, c est le capital qui limite)
             mode = "live" if self.cfg.get("SCALP_MODE") == "live" else "paper"
-            for t in self.universe():
+            pen_set = self._penal_set()
+            for t in sorted(self.universe(), key=lambda x: x in pen_set):      # v4.640 : les actifs alourdis passent en dernier (les premiers signaux prennent les places de la grappe)
                 if maxo > 0 and self._open_count() >= maxo:
                     break
                 bucket = int(time.time() // 300)
@@ -2726,6 +2727,17 @@ class ScalpEngine:
                         mv_txt = f" · mouvement 1 min : {st_ if st_ != 'absent' else 'absent'} {mvd['dir']} ({mvd['net']:+.2f} % / 5 min, efficacité {mvd['eff']:.2f})"
                 except Exception:
                     mv_txt = ""
+                if sig and t in pen_set:      # v4.640 : actif alourdi : note reduite ; le seuil de note s applique a nouveau
+                    pts = float(self.cfg.get("SCALP_PENALTY_SCORE_PTS", 8) or 0)
+                    if pts > 0:
+                        sig["score_brut"] = sig["score"]
+                        sig["score"] = sig["score"] - pts
+                        need = K.get("min_score_short", 0) if sig["side"] == "short" else K.get("min_score", 0)
+                        if sig["score"] < need:
+                            self._ev("refus", t, f"{sig['kind']} {sig['side']} refusé : actif alourdi (note {sig['score_brut']:.0f} − {pts:g} = {sig['score']:.0f} < {need:.0f})")
+                            self._refus_note(t, sig, "penal")
+                            sig = None
+                            motif = "actif alourdi"
                 if sig:
                     self._last_sig_ts = time.time()
                 self.verdicts[t] = (time.time(), "analyse", (("signal valide : " + f"{sig['kind']} {sig['side']} note {sig['score']:.0f}") if sig else (motif or "aucun signal")) + mv_txt)
@@ -4223,6 +4235,15 @@ class ScalpEngine:
             return None
         return None
 
+    def _penal_set(self):
+        """v4.640 : actifs alourdis (SELECTION_PENALTY_ASSETS : note reduite, passage en dernier, exigence de gain / risque plus haute pour l Auto zone)."""
+        try:
+            if not int(float(self.cfg.get("SELECTION_PENALTY_ON", 1) or 0)):
+                return set()
+            return {x.strip().upper() for x in str(self.cfg.get("SELECTION_PENALTY_ASSETS", "")).split(",") if x.strip()}
+        except Exception:
+            return set()
+
     def _entry_gate(self, t, sig):
         """v4.638 — « ENTREE QUAND » (SHORTS SEULEMENT) : un short Scalp n est pris que si (1) la Kijun M5 descend nettement (pente <= SCALP_GATE_KIJUN_MAX, en % du prix sur 5 bougies)
         et (2) aucun egal haut M15 ne se trouve a moins de SCALP_GATE_EQH_MIN_PCT % au-dessus du prix (zone de liquidite : le prix y retourne chasser les stops).
@@ -4538,7 +4559,7 @@ class ScalpEngine:
             with self.manual.lock:
                 it = self.manual.items.get(res["id"])
                 if it is not None:
-                    it["scalp"] = {"gate": sig.get("gate"), "mi": mi_s, "geo": geo_s, "kind": sig["kind"], "score": sig["score"], "level": sig["level"], "room": round(sig["room"], 2),
+                    it["scalp"] = {"gate": sig.get("gate"), "penal": ({"brut": sig.get("score_brut"), "net": sig.get("score")} if sig.get("score_brut") is not None else None), "mi": mi_s, "geo": geo_s, "kind": sig["kind"], "score": sig["score"], "level": sig["level"], "room": round(sig["room"], 2),
                                    "reasons": sig["reasons"], "volume_ratio": round(sig["volume_ratio"], 2),
                                    "atr15_pct": round(sig["atr15_pct"], 3), "atr5_pct": (round(sig["atr5"] / sig["price"] * 100, 3) if sig.get("atr5") and sig.get("price") else None), "counter": bool(sig.get("counter")), "prudent_btc": sig.get("prudent_btc"),
                                    "regime": {"label": reg.get("label", "inconnu"), "corr": reg.get("corr"), "up": reg.get("up"), "down": reg.get("down"),

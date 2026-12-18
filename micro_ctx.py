@@ -178,6 +178,23 @@ def macro_features(macro, now_s=None):
         return {}
 
 
+def book_now(bot, coin):
+    """v4.640 : etat du carnet enregistre (tranche de 5 min en cours, memoire seulement : aucune requete). BTC / ETH / PAXG."""
+    try:
+        rec = getattr(bot, "book_recorder", None)
+        if rec is None:
+            return {}
+        with rec.lock:
+            b = rec.cur.get(coin)
+            if not b or b["n"] <= 0:
+                return {}
+            n = b["n"]
+            return {"bk_imb25": _r(b["imb25"] / n), "bk_imb_cov": _r(b["imb_cov"] / n), "bk_wall_ratio": _r(b["wall_ratio"] / n),
+                    "bk_gone": b["wall_gone"], "bk_hit": b["wall_hit"]}
+    except Exception:
+        return {}
+
+
 def build(bot, coin, price=None, with_l2=True, cache_only=False):
     """Photographie complete. Chaque bloc est isole : une erreur ne supprime que ce bloc. Ne leve jamais d exception."""
     out = {}
@@ -207,6 +224,10 @@ def build(bot, coin, price=None, with_l2=True, cache_only=False):
         pass
     try:
         out.update(clock_features(now_s))
+    except Exception:
+        pass
+    try:
+        out.update(book_now(bot, coin))      # v4.640
     except Exception:
         pass
     try:

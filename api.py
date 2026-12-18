@@ -1304,6 +1304,9 @@ ADVANCED_SETTINGS = {
     "TRENDF_BE_ARM_PCT":        {"label": "Tendance - point d'equilibre : des que le gain maximal atteint N % du prix, le stop remonte au prix d'entree (0 = desactive)", "default": 3.0},
     "TRENDF_TRAIL_ARM_PCT":     {"label": "Tendance - suiveur serre : des que le gain maximal atteint N % du prix, le stop suit le meilleur prix de pres (0 = desactive)", "default": 8.0},
     "TRENDF_TRAIL_TOL_PCT":     {"label": "Tendance - suiveur serre : tolerance en % du prix d'entree sous le meilleur prix (ex. 1)", "default": 1.0},
+    "SELECTION_PENALTY_ON":     {"label": "Selection - actifs alourdis SOL, LINK, TAO (v4.640) : Scalp = note reduite, Auto zone = gain/risque minimal releve, tous passent en dernier (1 = actif, 0 = desactive)", "default": 1},
+    "SCALP_PENALTY_SCORE_PTS":  {"label": "Scalp - points retires a la note des actifs alourdis (v4.640)", "default": 8},
+    "ZONEORD_PENALTY_RR_EXTRA": {"label": "Auto zone - points ajoutes au gain/risque minimal des actifs alourdis (v4.640)", "default": 0.5},
     "SCALP_ENTRY_GATE_ON":      {"label": "Scalp - entree quand (v4.638), SHORTS seulement : Kijun M5 qui descend et pas d egaux hauts M15 proches (1 = actif, 0 = desactive)", "default": 1},
     "SCALP_GATE_KIJUN_MAX":     {"label": "Scalp - entree quand : pente maximale de la Kijun M5 (en % du prix sur 5 bougies) pour prendre un short", "default": -0.26},
     "SCALP_GATE_EQH_MIN_PCT":   {"label": "Scalp - entree quand : distance minimale (%) aux egaux hauts M15 au-dessus du prix pour prendre un short", "default": 2.0},
@@ -1560,7 +1563,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"SCALP_ENTRY_GATE_ON","SELECTION_PENALTY_ON","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1691,6 +1694,12 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 5 et 100 %"
     if key in ("TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT") and not 0 <= value <= 50:
         return False, "entre 0 et 50 % (0 = desactive)"
+    if key == "SELECTION_PENALTY_ON" and value not in (0, 1):
+        return False, "0 ou 1"
+    if key == "SCALP_PENALTY_SCORE_PTS" and not 0 <= value <= 40:
+        return False, "entre 0 et 40 points"
+    if key == "ZONEORD_PENALTY_RR_EXTRA" and not 0 <= value <= 3:
+        return False, "entre 0 et 3"
     if key == "SCALP_ENTRY_GATE_ON" and value not in (0, 1):
         return False, "0 ou 1"
     if key == "SCALP_GATE_KIJUN_MAX" and not (-5 <= value <= 0):
@@ -2758,6 +2767,7 @@ def _tests_registry():
     t635 = _loc_ts(2026, 12, 16, 22, 30)
     t637 = _loc_ts(2026, 12, 17, 21, 30)
     t638 = _loc_ts(2026, 12, 17, 21, 30)
+    t640 = _loc_ts(2026, 12, 17, 22, 0)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("trend_mode")) and t620 <= (_iso_ts(h.get("opened_at")) or 0) < t628,
@@ -2810,6 +2820,16 @@ def _tests_registry():
          "filtre": None, "hyp": "Dès +6 % de pic de prix, garder 70 % du pic protège les gains dans la zone 6 à 8 % (où le suiveur serré n'est pas armé) sans couper les tendances qui continuent. Choix de l'utilisateur ; non décidé par le rejeu.",
          "ref": "Rejeu 32 trades Tendance (BTC, ETH, TAO, SUI, shorts, baisse de 7 semaines ; exploratoire) : 70 % dès 6 % = +0,14 point par trade, 1 seul trade concerné ; 70 % dès 5 % = −0,47 point (7 trades, 5 pires). Deux cas ETH observés en direct (pic 6,64 % et 6,29 %) avec 0,64 % puis 0,29 % de gain garanti.",
          "juge": "≥ 40 trades ouverts après le dépôt, par sens et par vague ; compter les trades dont le pic dépasse 6 % (motif « verrou 70 % du pic »), le gain obtenu et le pic atteint ensuite (les trades coupés auraient-ils continué ?). Annulation : TRENDF_LOCK2_ARM_PCT = 0.", "extras": []},
+        {"id": "selection_alourdis", "nom": "Sélection — actifs alourdis SOL, LINK, TAO (note Scalp −8, gain/risque Auto zone +0,5, passage en dernier)", "version": "v4.640", "depuis": t640, "cible": 30, "source": "manual",
+         "filtre": lambda h: str(h.get("ticker") or "").upper() in ("SOL", "LINK", "TAO") and (_iso_ts(h.get("opened_at")) or 0) >= t640 and (_is_scalp_row(h) or bool(h.get("zone_order"))),
+         "hyp": "SOL, LINK et TAO perdent plus que les autres actifs (Auto zone : −5,10 $ pour 59 trades contre +12,11 $ pour 70 autres ; Scalp : TAO −5,34 $ à 17 % de gagnants). Les rendre plus difficiles à prendre et les faire passer après les autres dans les grappes améliore le résultat de ces actifs et du total.",
+         "ref": "17/11–17/12 : Auto zone SOL −2,58 $ (43 % de gagnants), LINK −3,59 $ (47 %), TAO −1,30 $ (64 %) ; Scalp TAO −5,34 $ dans les deux moitiés, SOL et LINK instables d'une moitié à l'autre. Exploratoire : 11 à 19 trades par actif en Auto zone ; choix décidé par l'utilisateur.",
+         "juge": "≥ 30 trades de ces trois actifs après le dépôt, par mode et par vague : net, gagnants, nombre de trades par jour (avant : SOL+LINK+TAO ≈ 4 par jour en Auto zone) ; si leur résultat reste négatif dans les deux moitiés, on les exclut ; sinon on lève l'alourdissement (SELECTION_PENALTY_ON = 0). Suivi par actif : /api/suivi/actifs.", "extras": ["scalp.penal.", "scalp.kind"]},
+        {"id": "trades_en_difficulte", "nom": "Trades en difficulté — état du marché au 1er passage à −0,5 % puis −1 % contre le trade", "version": "v4.640", "depuis": t640, "cible": 40, "source": "manual",
+         "filtre": lambda h: bool(h.get("stress5") or h.get("stress10")) and (_iso_ts(h.get("opened_at")) or 0) >= t640,
+         "hyp": "L'état du marché (CVD, carnet pour BTC/ETH/PAXG, déplacement, FVG, session) au moment où un trade passe à −0,5 % ou −1 % distingue les trades qui reviennent de ceux qui vont au stop de −2 %.",
+         "ref": "Sur 38 trades Auto zone passés par −1 % (17/11–16/12) : 23 finis en stop (−27,89 $), 12 récupérés (+8,38 $) ; le flux des 15 min avant ne les sépare pas (corrélation −0,04) ; stop à 1 % : −2,3 points ; flux, BTC, bougies H1 contre : aucun effet. Exploratoire.",
+         "juge": "≥ 40 trades passés par −1 % après le dépôt, longs et shorts séparés, par vague : comparer les variables mesurées (colonnes st5_* et st10_*) entre les trades récupérés et ceux finis en stop ; une variable n'est retenue que si elle sépare dans les deux moitiés.", "extras": ["stress5.", "stress10.", "motif"]},
         {"id": "scalp_gate_short", "nom": "Scalp — « entrée quand » des shorts : Kijun M5 qui descend (≤ −0,26 %) et pas d'égaux hauts M15 à moins de 2 % au-dessus", "version": "v4.638", "depuis": t638, "cible": 40, "source": "manual",
          "filtre": lambda h: _is_scalp_row(h) and str(h.get("direction") or "").lower() == "short" and (h.get("scalp") or {}).get("gate") is not None and (_iso_ts(h.get("opened_at")) or 0) >= t638,
          "hyp": "En paper, les shorts Scalp pris seulement quand la Kijun M5 descend nettement et qu'aucune zone de liquidité (égaux hauts M15) n'est proche au-dessus font un meilleur résultat par trade que l'ensemble des shorts, sans tomber sous 3 trades par jour.",
@@ -2817,7 +2837,7 @@ def _tests_registry():
          "juge": "≥ 40 shorts pris après le dépôt, par vague : gagnants, brut par trade, net, trades par jour ; comparer aux signaux écartés (motif « e_gate », résultat à 60 min). Si moins de 3 trades par jour sans amélioration, assouplir (seuils SCALP_GATE_KIJUN_MAX / SCALP_GATE_EQH_MIN_PCT). Longs non touchés.", "extras": ["scalp.gate.", "scalp.kind"]},
         {"id": "scalp_entree", "nom": "Scalp — l'entrée : géométrie A / B / C, chemin déjà fait, microstructure (flux, carnet, FVG, sessions, macro)", "version": "v4.637", "depuis": t637, "cible": 200, "source": "manual",
          "filtre": lambda h: _is_scalp_row(h) and bool((h.get("scalp") or {}).get("geo") or (h.get("scalp") or {}).get("mi")) and (_iso_ts(h.get("opened_at")) or 0) >= t637,
-         "hyp": "Les scalps perdants sont des entrées « en poursuite » : le prix a déjà fait un long chemin dans le sens du trade (run1h / run3h grands), le point C est loin du bord d'invalidation (pos_c élevée) et le stop est minuscule face au bruit. Mesure seule.",
+         "hyp": "Mesure seule : quelles variables de géométrie (position de C dans la zone, distance au niveau, stop face à l'ATR) et de microstructure (flux, carnet, FVG, sessions, macro) séparent les scalps gagnants des perdants ? Corrigé v4.640 : l'hypothèse « entrées en poursuite » (run1h grand) n'est PAS confirmée par les données du 17/11 au 16/12 (run1h élevé ≈ égal ou légèrement meilleur).",
          "ref": "5 jours (12–17/12, 44 trades) : 39 trades sur 44 en « continuation » (46 % de gagnants) ; 21 stops dont 7 jamais en gain (pic < 0,1) et seulement 2 au-dessus de +0,3 ; 40 trades sur 44 avec stop < 1 ATR M15. Aucune référence pour run1h / pos_c / flux : exploratoire.",
          "juge": "≥ 200 trades, par type de setup (continuation / rebond) et par sens, par vague ; une variable n'est retenue que si elle sépare dans les deux moitiés du temps. Colonnes sg_* (géométrie) et mi_s_* (microstructure) de l'historique.", "extras": ["scalp.geo.", "scalp.mi.", "scalp.kind"]},
         {"id": "micro_contexte", "nom": "Microstructure à l'ordre Auto zone (création + déclenchement) et à l'entrée Tendance — CVD, carnet, déplacement, FVG, sessions, macro", "version": "v4.635", "depuis": t635, "cible": 200, "source": "manual",
@@ -2935,6 +2955,58 @@ def _test_summary(t):
     if t["id"] == "tendance_protections":
         out["herites"] = len(rows) - n
     return out
+
+
+def _suivi_actifs_calc(since_ts, min_n=30):
+    """v4.640 : resultat par actif et par mode (paper) : n, net, gagnants, par trade, moitiés de période (coupure = médiane des ouvertures du mode)."""
+    groups = {"Auto zone": [], "Scalp": [], "Tendance": []}
+    for h in _test_manual_rows():
+        o = _iso_ts(h.get("opened_at") or h.get("created_at")) or 0
+        if o < since_ts or h.get("pnl_net") is None:
+            continue
+        g = "Scalp" if _is_scalp_row(h) else ("Auto zone" if h.get("zone_order") else None)
+        if g:
+            groups[g].append((o, str(h.get("ticker") or "?"), float(h["pnl_net"])))
+    for tr in db.get_all_closed_trades():
+        if (tr.get("strategy") or "") != "trend_follow" or tr.get("trade_mode") == "live":
+            continue
+        o = _iso_ts(tr.get("created_at")) or 0
+        if o >= since_ts:
+            groups["Tendance"].append((o, str(tr.get("coin") or "?"), float(_row_pnl(tr))))
+    out = {}
+    for g, rows in groups.items():
+        if not rows:
+            out[g] = {"n": 0, "net": 0.0, "actifs": []}
+            continue
+        ts = sorted(r[0] for r in rows)
+        mid = ts[len(ts) // 2]
+        by = {}
+        for o, t, v in rows:
+            by.setdefault(t, []).append((o, v))
+        acts = []
+        for t, lst in by.items():
+            n = len(lst)
+            net = sum(v for _, v in lst)
+            h1 = sum(v for o, v in lst if o <= mid)
+            h2 = sum(v for o, v in lst if o > mid)
+            stable = n >= min_n and ((h1 > 0 and h2 > 0) or (h1 < 0 and h2 < 0))
+            acts.append({"actif": t, "n": n, "net": round(net, 2), "gagnants_pct": round(sum(1 for _, v in lst if v > 0) / n * 100), "par_trade": round(net / n, 3),
+                         "moitie1": round(h1, 2), "moitie2": round(h2, 2),
+                         "verdict": ("confirmé négatif" if stable and net < 0 else ("confirmé positif" if stable and net > 0 else ("à surveiller" if n >= min_n else f"n < {min_n}")))})
+        acts.sort(key=lambda a: a["net"])
+        out[g] = {"n": len(rows), "net": round(sum(r[2] for r in rows), 2), "actifs": acts}
+    return out
+
+
+@app.get("/api/suivi/actifs")
+def suivi_actifs(since: str = "2026-11-17", min_n: int = 30, email: str = Depends(require_user)):
+    """v4.640 : suivi du résultat par actif (lecture seule). Un actif n'est « confirmé » qu'avec au moins min_n trades et le même signe dans les deux moitiés de la période."""
+    try:
+        d = datetime.strptime(since, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except Exception:
+        raise HTTPException(400, "date attendue : AAAA-MM-JJ")
+    return {"depuis": since, "min_n": int(min_n), "modes": _suivi_actifs_calc(d.timestamp(), max(1, int(min_n))), "genere": time.time(),
+            "regle": "Confirmé = au moins min_n trades ET même signe du net dans les deux moitiés de la période (coupure = médiane des ouvertures du mode). Paper seulement."}
 
 
 @app.get("/api/tests")

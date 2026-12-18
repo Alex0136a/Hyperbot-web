@@ -2591,3 +2591,17 @@ Carte « Enregistreur de flux » : trois boutons, **7 jours**, **30 jours** et *
 - **Nouveau `book_recorder.py`** : une souscription WebSocket `l2Book` (nSigFigs 4) par actif de `BOOK_RECORDER_COINS` (« BTC,ETH,PAXG »), un échantillon par seconde au plus, agrégé par tranche de 5 minutes dans la table `book_5m` (conservée comme le flux). Par tranche : déséquilibre acheteur/vendeur à 0,10 % / 0,25 % / toute la profondeur / 5 premiers niveaux, liquidité posée à moins de 0,25 %, part et distance du plus gros mur, **murs disparus sans avoir été touchés** (liquidité retirée : faux murs) et **murs atteints**. Interrupteur : `BOOK_RECORDER_ON`.
 - **Export** : bouton « Carnet BTC/ETH/PAXG 7 j » dans la carte Enregistreur de flux (`/api/research/flow/export.csv?what=book`).
 - Pas d'historique possible côté Hyperliquid : l'enregistrement commence au dépôt ; prévoir 2 à 3 semaines avant d'analyser.
+
+## v4.640 — suivi par actif, instantanés « en difficulté », actifs alourdis (SOL, LINK, TAO)
+
+**1. Suivi par actif (lecture seule)** — `GET /api/suivi/actifs?since=2026-11-17&min_n=30` + carte « SUIVI PAR ACTIF » dans le panneau Scalp (tableau + CSV). Par mode (Auto zone, Scalp, Tendance) et par actif : trades, net, gagnants, $/trade, net de chaque moitié de période. « Confirmé » = au moins 30 trades ET même signe dans les deux moitiés.
+
+**2. Trades en difficulté (mesure seule, aucun effet)** — `manual_trading._manage` enregistre, à la première fois où le trade passe à −0,5 % puis −1 % contre lui, `item["stress5"]` / `item["stress10"]` : minutes depuis l'ouverture, déplacement, pic, et l'état `micro_ctx` (CVD, déplacement M5, FVG, sessions, macro ; `with_l2=False, cache_only=True` : aucune requête). Pour BTC/ETH/PAXG s'ajoutent les clés du carnet en mémoire `bk_*` (`micro_ctx.book_now`). CSV historique : colonnes `st5_*`, `st10_*`, `penal_brut`, `penal_net`. Carte `trades_en_difficulté` (cible 40).
+
+**3. Actifs alourdis (changement de règle, décidé par l'utilisateur)** — `SELECTION_PENALTY_ON` (1), `SELECTION_PENALTY_ASSETS` = SOL,LINK,TAO.
+- Scalp : ces actifs sont scannés en dernier (les premiers signaux prennent les places de la grappe) ; `SCALP_PENALTY_SCORE_PTS` (8) points sont retirés de la note, puis le seuil de note s'applique (long : `SCALP_MIN_SCORE`, short : 62) ; refus inscrit au journal des refus avec le code `penal`. Le trade garde `scalp.penal` (note brute / nette).
+- Auto zone : ces actifs passent en dernier dans `_create_pass` (places `ZONEORD_MAX_ORDERS`) et le gain/risque minimal passe de 1,5 à 2,0 (`ZONEORD_PENALTY_RR_EXTRA` = 0,5).
+- Les valeurs 8 points et +0,5 sont **arbitraires**, fixées à l'avance, non optimisées. Retour arrière : `SELECTION_PENALTY_ON` = 0.
+- Carte `selection_alourdis` (cible 30). Attention : 11 à 19 trades par actif en Auto zone, SOL et LINK changent de signe d'une moitié à l'autre en Scalp → risque de surajustement ; on ne conclut qu'à ≥ 30 trades avec le même signe dans les deux moitiés.
+
+Correction : texte de la carte `scalp_entree` (l'hypothèse « poursuite » n'est pas confirmée).

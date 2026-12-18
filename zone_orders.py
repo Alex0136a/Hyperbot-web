@@ -687,13 +687,22 @@ class ZoneOrders:
 
     def _create_pass(self):
         c = {k: float(self.c(k)) for k in DEFAULTS if k not in ("ZONEORD_ON", "ZONEORD_LIVE", "ZONEORD_SYMBOLS")}
-        for t in list(self.c("ZONEORD_SYMBOLS")):
+        _pen = ({x.strip().upper() for x in str(self.bot.cfg.get("SELECTION_PENALTY_ASSETS", "SOL,LINK,TAO") or "").split(",") if x.strip()}
+                if int(float(self.bot.cfg.get("SELECTION_PENALTY_ON", 1) or 0)) else set())      # v4.640 : actifs alourdis
+        try:
+            _rr_extra = float(self.bot.cfg.get("ZONEORD_PENALTY_RR_EXTRA", 0.5) or 0)
+        except Exception:
+            _rr_extra = 0.0
+        for t in sorted(list(self.c("ZONEORD_SYMBOLS")), key=lambda x: str(x).upper() in _pen):      # v4.640 : les actifs alourdis passent en dernier (places d ordres limitees)
             if len(self._mine()) >= int(c["ZONEORD_MAX_ORDERS"]):
                 self.diag[t] = (time.time(), "nombre maximal d'ordres sur zone atteint")
                 for _sd in ("long", "short"):
                     self._miss_note(t, _sd, "maximal", None)      # v4.629 : mesure seule
                 continue
             self.why = ""
+            cc = dict(c)
+            if str(t).upper() in _pen and _rr_extra > 0:      # v4.640 : actif alourdi : gain / risque minimal releve
+                cc["ZONEORD_MIN_RR"] = float(c["ZONEORD_MIN_RR"]) + _rr_extra
             v = self.view(t)
             if v is None:
                 self.diag[t] = (time.time(), self.why or "prix indisponible")
@@ -714,7 +723,7 @@ class ZoneOrders:
                         self._btc_log = {**getattr(self, "_btc_log", {}), k_: time.time()}
                         self.manual._log(f"ordre sur zone {t} {side} refusé : {bw}", "info")
                     continue
-                pl, why = (self.plan_recent(side, v, c) if v.get("recent") else self.plan(side, v, c))
+                pl, why = (self.plan_recent(side, v, cc) if v.get("recent") else self.plan(side, v, cc))
                 if pl is None:
                     msgs.append(f"{side} : {why}")
                     self._miss_note(t, side, why, (v or {}).get("price"))      # v4.629 : mesure seule
