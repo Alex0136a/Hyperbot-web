@@ -3699,6 +3699,8 @@ _FICHE_HISTORIQUE = [
     {"date": "19/12 04:07", "actif": "SOL", "version": "4.653", "probleme": "« Idée fausse au-dessus de 69,088 » pour un short à 60,3 (15 % du prix).", "correction": "Invalidation au-delà de la zone d'entrée la plus proche, étendue aux zones qui la chevauchent."},
     {"date": "19/12 04:26", "actif": "BTC", "version": "4.654", "probleme": "Prix « dans une zone clé » alors que la zone n'avait qu'un contact (46 780–46 940) : entrées proposées sur ses bords et « 0,0 ATR de place ».",
      "correction": "Une zone à 1 contact n'est plus une zone clé du prix (ni dans la fiche, ni dans la conclusion) ; accord « 1 contact »."},
+    {"date": "19/12 04:30", "actif": "BTC", "version": "4.654", "probleme": "Une zone H1 à 1 contact écartée des entrées servait encore à « peu de place » et au niveau de cassure (règle non uniforme).",
+     "correction": "Un obstacle (support / résistance) doit avoir au moins 2 contacts, sur tous les cadres de temps, pour « peu de place », la cassure et l'invalidation. Effet mesuré sur les 14 fiches du banc : aucune couleur ni score modifié."},
     {"date": "19/12 04:20", "actif": "tous", "version": "4.654", "probleme": "Chaque correction faisait apparaître un nouveau défaut sur un autre actif (testée sur la seule dernière fiche).",
      "correction": "Banc de contrôle rejouant toutes les fiches reçues, par actif (12 fiches BTC / PAXG / SOL) avant chaque correction ; profil par actif (valeurs par défaut + surcharges documentées) ; cet historique."},
 ]
@@ -3844,7 +3846,7 @@ def _fiche_conclusion(tfs, side, prof=None):
     cand = []                      # v4.652 : obstacle le plus proche parmi H1 / H4 / Daily (H1 seul laissait passer un mur H4 a 0,9 ATR)
     for k in ("h1", "h4", "d1"):
         zk = (tfs.get(k) or {}).get("resistance" if sg == 1 else "support")
-        if zk and (k == "h1" or zk["contacts"] >= 2):
+        if zk and zk["contacts"] >= 2:      # v4.654 : meme regle pour tous les cadres : un obstacle doit avoir au moins 2 contacts
             cand.append(dict(zk, tf=W[k][0]))
     opp = min(cand, key=lambda z: abs(z["dist_pct"])) if cand else None
     zpx = h1.get("zone_prix") if ((h1.get("zone_prix") or {}).get("contacts") or 0) >= 2 else None
@@ -3909,7 +3911,8 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
     def zone(k):
         return (tfs.get(k) or {}).get("support" if sg == 1 else "resistance")
     def zopp(k):
-        return (tfs.get(k) or {}).get("resistance" if sg == 1 else "support")
+        zz_ = (tfs.get(k) or {}).get("resistance" if sg == 1 else "support")
+        return zz_ if zz_ and zz_["contacts"] >= 2 else None
     lab = {"m15": "M15", "h1": "H1", "h4": "H4", "d1": "Daily"}
     # 1) entree sur retest : bord de la zone ccote prix (haut du support pour un long, bas de la resistance pour un short)
     zp = (tfs.get("h1") or {}).get("zone_prix")
