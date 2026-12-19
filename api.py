@@ -3853,10 +3853,23 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
         niv = zo["haut"] if sg == 1 else zo["bas"]
         ent.append(f"Entrée sur cassure : clôture {kk} {'au-dessus de' if sg == 1 else 'sous'} {niv} ({'résistance' if sg == 1 else 'support'} {kk})")
     # invalidation : sous le support H1 (long) / au-dessus de la resistance H1 (short)
-    z1 = {"bas": zp["bas"], "haut": zp["haut"]} if zp else (zone("h1") or zone("h4"))
-    if z1:
-        niv = z1["bas"] if sg == 1 else z1["haut"]
-        ent.append(f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {niv}")
+    if zp:     # invalidation AU-DELA de l entree (bord de zone) : prochaine zone derriere lui, sinon 0,5 ATR H1
+        cands = [z for z in (zone("h1"), zone("h4"), zone("d1")) if z]
+        if sg == 1:
+            low = [z["bas"] for z in cands if z["bas"] < zp["bas"]]
+            niv = max(low) if low else None
+        else:
+            hi = [z["haut"] for z in cands if z["haut"] > zp["haut"]]
+            niv = min(hi) if hi else None
+        if niv is None:
+            a_ = (tfs.get("h1") or {}).get("atr_pct") or 0.5
+            niv = round(zp["bas"] * (1 - a_ * 0.5 / 100), 2) if sg == 1 else round(zp["haut"] * (1 + a_ * 0.5 / 100), 2)
+        ent.append(f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {niv} (au-delà de l'entrée et du bord de zone)")
+    else:
+        z1 = zone("h1") or zone("h4")
+        if z1:
+            niv = z1["bas"] if sg == 1 else z1["haut"]
+            ent.append(f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {niv}")
     # « Aucun trade avant »
     if contre_tf and col == "rouge":              # en orange, un cadre contraire est une raison de prudence, pas une condition d attente
         avant.append(f"structure {' / '.join(contre_tf)} retournée {'à la hausse (creux plus haut puis sommet plus haut)' if sg == 1 else 'à la baisse (sommet plus bas puis creux plus bas)'}")
