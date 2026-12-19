@@ -3767,7 +3767,12 @@ def _fiche_conclusion(tfs, side):
             pts += 0.5 if (tk > 0) == (sg == 1) else -0.5
     h1 = tfs.get("h1") or {}
     atr = h1.get("atr_pct")
-    opp = h1.get("resistance") if sg == 1 else h1.get("support")
+    cand = []                      # v4.652 : obstacle le plus proche parmi H1 / H4 / Daily (H1 seul laissait passer un mur H4 a 0,9 ATR)
+    for k in ("h1", "h4", "d1"):
+        zk = (tfs.get(k) or {}).get("resistance" if sg == 1 else "support")
+        if zk and (k == "h1" or zk["contacts"] >= 2):
+            cand.append(dict(zk, tf=W[k][0]))
+    opp = min(cand, key=lambda z: abs(z["dist_pct"])) if cand else None
     zpx = h1.get("zone_prix")
     if zpx:                       # prix DANS une zone : son bord (haut pour un long, bas pour un short) est l obstacle le plus proche
         dz = zpx["dist_haut_pct"] if sg == 1 else zpx["dist_bas_pct"]
@@ -3778,13 +3783,13 @@ def _fiche_conclusion(tfs, side):
         if room < 1:
             plafond.append("peu de place")
             pts -= 1.5
-            raisons.append(f"{('Haut de la zone H1' if sg == 1 else 'Bas de la zone H1') if opp.get('bord_zone') else ('Résistance H1' if sg == 1 else 'Support H1')} très proche ({abs(opp['dist_pct'])} % = {room:.1f} ATR) : peu de place")
+            raisons.append(f"{('Haut de la zone H1' if sg == 1 else 'Bas de la zone H1') if opp.get('bord_zone') else (('Résistance ' if sg == 1 else 'Support ') + opp.get('tf', 'H1'))} très proche ({abs(opp['dist_pct'])} % = {room:.1f} ATR) : peu de place")
         elif room < 2:
             pts -= 0.5
-            raisons.append(f"{'Résistance' if sg == 1 else 'Support'} H1 à {abs(opp['dist_pct'])} % ({room:.1f} ATR)")
+            raisons.append(f"{'Résistance' if sg == 1 else 'Support'} {opp.get('tf', 'H1')} à {abs(opp['dist_pct'])} % ({room:.1f} ATR)")
         elif room >= 3:
             pts += 0.5
-            raisons.append(f"De la place avant {'la résistance' if sg == 1 else 'le support'} H1 ({abs(opp['dist_pct'])} % = {room:.1f} ATR)")
+            raisons.append(f"De la place avant {'la résistance' if sg == 1 else 'le support'} {opp.get('tf', 'H1')} ({abs(opp['dist_pct'])} % = {room:.1f} ATR)")
     rsi = h1.get("rsi")
     if rsi is not None:
         if sg == 1 and rsi > 70:
@@ -3825,7 +3830,7 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
     des cadres de temps (aucune donnee future). Indication de lecture, pas une consigne."""
     nom = "long" if sg == 1 else "short"
     ent, avant = [], []
-    seen = set()
+    seen, seen_r = set(), []
     def zone(k):
         return (tfs.get(k) or {}).get("support" if sg == 1 else "resistance")
     def zopp(k):
@@ -3842,7 +3847,17 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
         key = (z["bas"], z["haut"])
         if key in seen:
             continue
+        dup = None
+        for (b0, h0, i0) in list(seen_r):
+            ov = min(h0, z["haut"]) - max(b0, z["bas"])
+            if ov > 0.5 * min(h0 - b0, z["haut"] - z["bas"]):
+                dup = i0
+                break
+        if dup is not None:                 # meme niveau vu sur deux cadres de temps : une seule ligne, les deux cadres cites
+            ent[dup] = ent[dup].replace(" : " + ("support " if sg == 1 else "résistance "), " : " + ("support " if sg == 1 else "résistance "), 1).replace(" (", f" + {lab[k]} (", 1) if f"+ {lab[k]}" not in ent[dup] else ent[dup]
+            continue
         seen.add(key)
+        seen_r.append((z["bas"], z["haut"], len(ent)))
         ent.append(f"Entrée à {z['bas']}–{z['haut']} : {'support' if sg == 1 else 'résistance'} {lab[k]} ({z['contacts']} contact{'s' if z['contacts'] > 1 else ''}, {z['dist_pct']} % du prix), sur rebond / rejet confirmé")
         if len(ent) >= 3:
             break
@@ -3881,7 +3896,7 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
         if p is not None and p != sg:
             avant.append(f"prix {'au-dessus du' if sg == 1 else 'sous le'} nuage {lab[k]} en clôture ({'actuellement dans le nuage' if p == 0 else 'actuellement du mauvais côté'})")
     if "peu de place" in plafond and zo:
-        avant.append(f"{'résistance' if sg == 1 else 'support'} {kk} dégagée en clôture, ou retour vers le niveau d'entrée ci-dessus")
+        avant.append(f"{'résistance' if sg == 1 else 'support'} {kk} {'dégagée' if sg == 1 else 'dégagé'} en clôture, ou retour vers le niveau d'entrée ci-dessus")
     if "RSI" in plafond:
         avant.append("RSI revenu entre 30 et 70 (pas de poursuite d'un mouvement étiré)")
     if "zone" in plafond:
