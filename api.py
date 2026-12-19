@@ -3852,7 +3852,7 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
     des cadres de temps (aucune donnee future). Indication de lecture, pas une consigne."""
     nom = "long" if sg == 1 else "short"
     ent, avant = [], []
-    seen, seen_r = set(), []
+    seen, seen_r, entry_zs = set(), [], []
     def zone(k):
         return (tfs.get(k) or {}).get("support" if sg == 1 else "resistance")
     def zopp(k):
@@ -3879,6 +3879,7 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
             ent[dup] = ent[dup].replace(" : " + ("support " if sg == 1 else "résistance "), " : " + ("support " if sg == 1 else "résistance "), 1).replace(" (", f" + {lab[k]} (", 1) if f"+ {lab[k]}" not in ent[dup] else ent[dup]
             continue
         seen.add(key)
+        entry_zs.append(z)
         seen_r.append((z["bas"], z["haut"], len(ent)))
         ent.append(f"Entrée à {z['bas']}–{z['haut']} : {'support' if sg == 1 else 'résistance'} {lab[k]} ({z['contacts']} contact{'s' if z['contacts'] > 1 else ''}, {z['dist_pct']} % du prix), sur rebond / rejet confirmé")
         if len(ent) >= 3:
@@ -3905,6 +3906,16 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
             a_ = (tfs.get("h1") or {}).get("atr_pct") or 0.5
             niv = round(zp["bas"] * (1 - a_ * 0.5 / 100), 2) if sg == 1 else round(zp["haut"] * (1 + a_ * 0.5 / 100), 2)
         ent.append(f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {niv} (au-delà de l'entrée et du bord de zone)")
+    elif entry_zs:     # invalidation AU-DELA de la zone d entree la plus lointaine : jamais entre le prix et l entree
+        ext = min(z["bas"] for z in entry_zs) if sg == 1 else max(z["haut"] for z in entry_zs)
+        cz = [z for z in (zone("h1"), zone("h4"), zone("d1")) if z and z["contacts"] >= 2]
+        if sg == 1:
+            beyond = [z["bas"] for z in cz if z["bas"] < ext]
+            niv = max(beyond) if beyond else ext
+        else:
+            beyond = [z["haut"] for z in cz if z["haut"] > ext]
+            niv = min(beyond) if beyond else ext
+        ent.append(f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {niv} (au-delà de la zone d'entrée)")
     else:
         z1 = zone("h1") or zone("h4")
         if z1:
