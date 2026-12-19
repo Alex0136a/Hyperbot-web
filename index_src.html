@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.653";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.654";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1706,7 +1706,12 @@ function CorrBtcBox({ token }) {
 }
 
 function FicheActifCard({ token }) {      // v4.652 : fiche actif (lecture seule), en haut de l'onglet Trading Manuel
-  const [f, setF] = useState({list:[], sel:"", data:null, busy:false, err:"", open:false});
+  const [f, setF] = useState({list:[], sel:"", data:null, busy:false, err:"", open:false, hist:null, histOpen:false});
+  const toggleHist = async () => {      // v4.654 : historique des corrections de la fiche pour l'actif choisi + profil appliqué
+    if (f.histOpen) { setF(x=>({...x, histOpen:false})); return; }
+    setF(x=>({...x, histOpen:true}));
+    try { const r = await apiCall("/api/actif/historique?ticker="+encodeURIComponent(f.sel||""),"GET",null,token); setF(x=>({...x, hist:r})); } catch(e) { setF(x=>({...x, err:e.message})); }
+  };
   const openIt = async () => {
     if (f.open) { setF(x=>({...x, open:false})); return; }
     setF(x=>({...x, open:true}));
@@ -1749,7 +1754,17 @@ function FicheActifCard({ token }) {      // v4.652 : fiche actif (lecture seule
         </select>}
         {f.open && <button style={MT.btn("#4ade80")} disabled={f.busy||!f.sel} onClick={go}>{f.busy ? "Analyse…" : "Analyser"}</button>}
         {f.open && d && <button style={MT.btn("#60a5fa")} onClick={dl}>⬇ CSV de cette fiche</button>}
+        {f.open && <button style={MT.btn("#94a3b8")} onClick={toggleHist}>{f.histOpen ? "▲ Historique" : "🛠 Historique des corrections"}</button>}
       </div>
+      {f.open && f.histOpen && f.hist && <div style={{marginTop:6,padding:"6px 8px",border:"1px solid #1e293b",borderRadius:8,fontSize:11,color:"#cbd5e1",lineHeight:1.5}}>
+        <div style={{fontWeight:700,color:"#e2e8f0"}}>Corrections de la fiche — {f.hist.ticker||"tous actifs"} ({f.hist.historique.length} sur {f.hist.total_corrections})</div>
+        <div style={{color:"#64748b"}}>Profil appliqué : {(f.hist.surcharges||[]).length ? "surcharge(s) " + f.hist.surcharges.join(", ") : "réglages par défaut (aucune surcharge)"} — {Object.entries(f.hist.profil||{}).map(([k,v])=>`${k} ${v}`).join(" · ")}</div>
+        {f.hist.historique.map((e,i)=><div key={i} style={{marginTop:5,paddingTop:4,borderTop:"1px solid #1e293b"}}>
+          <div><b style={{color:"#fbbf24"}}>{e.date}</b> · <b>{e.actif}</b> · v{e.version}</div>
+          <div style={{color:"#f87171"}}>Problème : {e.probleme}</div>
+          <div style={{color:"#4ade80"}}>Correction : {e.correction}</div>
+        </div>)}
+      </div>}
       {f.open && f.err && <div style={{color:"#f87171",fontSize:11,marginTop:4}}>{f.err}</div>}
       {f.open && d && <div style={{marginTop:8,fontSize:11,color:"#cbd5e1",lineHeight:1.5}}>
         <div style={{fontWeight:700,color:"#e2e8f0",fontSize:13}}>{d.ticker} · {d.prix}</div>
@@ -1768,6 +1783,7 @@ function FicheActifCard({ token }) {      // v4.652 : fiche actif (lecture seule
             </div>; })}
         </div>
         <div style={{marginTop:6,color:"#fbbf24",fontWeight:700}}>{d.verdict}</div>
+        {d.profil && <div style={{color:"#64748b",fontSize:10}}>Profil {d.ticker} : {(d.profil_specifique||[]).length ? "surcharge(s) " + d.profil_specifique.join(", ") : "réglages par défaut"} · ATR M15 minimum {d.profil.m15_atr_min_pct} % · zones ≤ {d.profil.zone_max_width_atr} ATR</div>}
         {d.erreurs && <div style={{color:"#f87171",fontSize:10}}>Erreurs de récupération : {Object.entries(d.erreurs).map(([k,v])=>`${k} (${v})`).join(" · ")}</div>}
         {["d1","h4","h1","m15"].map(k=>{ const x=(d.tfs||{})[k]; if(!x) return null; const n=x.nuage||{};
           return <div key={k} style={{marginTop:8,padding:"6px 8px",border:"1px solid #1e293b",borderRadius:8}}>
