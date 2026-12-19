@@ -3633,6 +3633,8 @@ def ichimoku_etat(tickers: str = "", email: str = Depends(require_user)):
 # ───────────────────── v4.651 — FICHE ACTIF (LECTURE SEULE) ─────────────────────
 _FICHE_TFS = (("15m", "m15", 220, "M15"), ("1h", "h1", 260, "H1"), ("4h", "h4", 260, "H4"), ("1d", "d1", 120, "Daily"))   # v4.652 : rien au-dela du Daily, et 120 jours maximum d historique
 _FICHE_CACHE = {}
+_FICHE_CANDLES = {}                       # v4.653 : bougies deja recuperees (ticker, cadre) -> (heure, bougies) : un nouvel appel ne redemande que les cadres manquants / perimes
+_FICHE_CANDLES_TTL = {"m15": 75, "h1": 240, "h4": 900, "d1": 3600}
 
 
 def _fiche_rsi(cs, n=14):
@@ -3986,6 +3988,12 @@ def actif_fiche(ticker: str, email: str = Depends(require_user)):
         px = None
     tfs, errors, candles = {}, {}, {}
     for tf, key, cnt, label in _FICHE_TFS:
+        _hit = _FICHE_CANDLES.get((t, key))
+        if _hit and _t.time() - _hit[0] < _FICHE_CANDLES_TTL.get(key, 60):
+            candles[key] = _hit[1]
+            if px is None and key == "m15" and _hit[1]:
+                px = _hit[1][-1]["c"]
+            continue
         for essai in range(3):                  # v4.653 : 3 essais (pause 0,7 s puis 1,6 s) : une limite de debit passagere (429) ne doit pas vider un cadre de temps
             try:
                 step = _CANDLE_MS[tf]
@@ -3995,6 +4003,7 @@ def actif_fiche(ticker: str, email: str = Depends(require_user)):
                 if not cs:
                     raise ValueError("aucune bougie")
                 candles[key] = cs
+                _FICHE_CANDLES[(t, key)] = (_t.time(), cs)
                 errors.pop(key, None)
                 if px is None and cs and key == "m15":
                     px = cs[-1]["c"]
