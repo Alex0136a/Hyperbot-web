@@ -3668,6 +3668,9 @@ def _fiche_tf(cs, price, label):
     a = _mtf.atr(cs[-60:]) or 0
     out["atr_pct"] = round(a / price * 100, 3) if price and a else None
     out["rsi"] = _fiche_rsi(cs)
+    if label == "M15" and out["atr_pct"] is not None and out["atr_pct"] < 0.05 and out["tendance"] != "inconnue":
+        out["tendance"] = "neutre"          # v4.652 : ATR M15 < 0,05 % : bougies trop petites, la structure n est que du bruit
+        out["bruit"] = True
     try:
         zones = _mtf.find_zones(cs, pivot=2, lookback=120, merge_atr=0.6, max_width_atr=2.0)   # v4.652 : zone limitee a 2 ATR de large (pas de « zone unique » de 17 contacts sur 4,6 %)
         sups = [z for z in zones if z["high"] <= price]
@@ -3854,7 +3857,7 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
         ent.append(f"Entrée sur cassure : clôture {kk} {'au-dessus de' if sg == 1 else 'sous'} {niv} ({'résistance' if sg == 1 else 'support'} {kk})")
     # invalidation : sous le support H1 (long) / au-dessus de la resistance H1 (short)
     if zp:     # invalidation AU-DELA de l entree (bord de zone) : prochaine zone derriere lui, sinon 0,5 ATR H1
-        cands = [z for z in (zone("h1"), zone("h4"), zone("d1")) if z]
+        cands = [z for z in (zone("h1"), zone("h4"), zone("d1")) if z and z["contacts"] >= 2]
         if sg == 1:
             low = [z["bas"] for z in cands if z["bas"] < zp["bas"]]
             niv = max(low) if low else None
