@@ -2358,6 +2358,28 @@ class ManualTrading:
             return None
         return None
 
+    _FICHE_LOCK = threading.Lock()
+    _FICHE_LAST = [0.0]
+
+    def _fiche_record(self, item):
+        """v4.653 — OBSERVATION SEULE : calcule la fiche actif (api.fiche_pour_trade, cache 60 s) et la range dans item["fiche"]. Un appel toutes les 4 s au plus (limite de debit)."""
+        try:
+            import sys as _sys
+            fn = getattr(_sys.modules.get("api"), "fiche_pour_trade", None)
+            if fn is None:
+                return
+            with self._FICHE_LOCK:
+                wait = 4.0 - (time.time() - self._FICHE_LAST[0])
+                if wait > 0:
+                    time.sleep(wait)
+                self._FICHE_LAST[0] = time.time()
+                r = fn(item.get("ticker"), item.get("direction"))
+            if r and r.get("c"):
+                r["d"] = int(time.time() - float(item.get("opened_at") or time.time()))      # secondes entre l ouverture et la mesure
+                item["fiche"] = r
+        except Exception:
+            pass
+
     def _manage(self, item):
         if item["id"] in self._busy:
             return
@@ -2400,6 +2422,18 @@ class ManualTrading:
                     _bx["worst"] = round(min(float(_bx.get("worst", move)), move), 3)      # pire point depuis le croisement
                     if _bx.get("m1") is None and move <= -1.0:
                         _bx["m1"] = round((time.time() - float(item.get("opened_at") or time.time())) / 60, 1)      # minutes depuis l ouverture au 1er passage a -1 %
+            except Exception:
+                pass
+        if item.get("mode") != "live" and "fiche" not in item:      # v4.653 — OBSERVATION SEULE : couleur de la FICHE ACTIF (long / short) au moment de l ouverture, pour mesurer le taux de reussite reel par couleur
+            try:
+                _age = time.time() - float(item.get("opened_at") or time.time())
+                _pend = float(item.get("_fiche_pend") or 0)
+                if _age > 900:
+                    item["fiche"] = {"c": None, "err": "ouverture trop ancienne"}
+                elif (time.time() - _pend > 120) and int(item.get("_fiche_try") or 0) < 3:
+                    item["_fiche_pend"] = time.time()
+                    item["_fiche_try"] = int(item.get("_fiche_try") or 0) + 1
+                    threading.Thread(target=self._fiche_record, args=(item,), daemon=True).start()
             except Exception:
                 pass
         if item.get("scalp") or item.get("strategy_source") == "scalp_crypto":      # v4.627 — OBSERVATION SEULE (aucun effet) : gain a +2 / +5 / +10 / +15 min et heure du pic

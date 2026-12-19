@@ -2699,3 +2699,10 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 3 (d'après la fiche PAXG) : M15 passé à « neutre » (marqué bruit) quand son ATR est sous 0,05 % (bougies trop petites pour une structure) ; l'« Idée fausse » ignore les zones à 1 contact.
 - Fiche, correctif 4 : le verdict du haut n'affiche plus « Pas de tendance nette » quand deux cadres vont dans le même sens et les autres sont neutres (ex. « Baisse sur H4 + H1 (autres cadres neutres) »).
 - Fiche, correctif 5 (d'après la fiche SOL) : « peu de place » utilise l'obstacle le plus proche parmi H1, H4 et Daily (zones H4 / Daily à 2 contacts minimum), au lieu du seul H1 : sur SOL, la résistance H4 à 0,9 ATR n'était pas vue (H1 sans résistance). Un même niveau vu sur deux cadres de temps n'apparaît qu'une fois (« support H4 + H1 »).
+
+## v4.653 — Mesure réelle de la fiche : couleur enregistrée à l'ouverture de chaque trade paper
+
+- **Observation seule, aucun effet sur les décisions** (le bot n'utilise pas la couleur) : à l'ouverture d'un trade paper (Auto zone, Scalp, Top-Down, manuel ; jamais en live), la fiche actif est calculée en arrière-plan et sa couleur pour le sens du trade est rangée dans le trade (`fiche` : couleur, score, couleur de l'autre sens, tendances d / h4 / h1 / m15, zone, délai en secondes). Un calcul toutes les 4 s au plus, cache 60 s, 3 essais maximum, abandon si le trade a plus de 15 minutes.
+- Nouvelle carte de test « Fiche actif — taux de réussite réel par couleur et par sens » (cible 40 trades) : résultats par groupe « sens · couleur » (nombre, net, % de gagnants). Jugement : au moins 10 trades par couleur et par sens, par vague ; si le vert ne bat pas le rouge dans les deux moitiés, les règles de la fiche sont à revoir.
+- CSV de l'historique : colonnes `fiche_couleur`, `fiche_score`, `fiche_couleur_autre_sens`, `fiche_tendances`, `fiche_delai_s`.
+- Les trades Tendance (table à part) ne sont pas encore couverts. Les trades ouverts avant le dépôt n'ont pas de couleur (impossible de la reconstituer sans fausser).

@@ -2789,6 +2789,7 @@ def _tests_registry():
     t640 = _loc_ts(2026, 12, 17, 22, 0)
     t641 = _loc_ts(2026, 12, 17, 22, 30)
     t644 = _loc_ts(2026, 12, 18, 9, 30)
+    t653 = _loc_ts(2026, 12, 19, 0, 30)
     t646 = _loc_ts(2026, 12, 18, 12, 0)
     return [
         {"id": "autozone_tendance", "nom": "Auto zone — mode tendance (verrou à +2 %, avant v4.628)", "version": "v4.620", "depuis": t620, "cible": 40, "source": "manual",
@@ -2851,6 +2852,12 @@ def _tests_registry():
          "hyp": "Un trade Auto zone alt qui évolue contre lui pendant qu'un trade BTC Auto zone de sens opposé est ouvert va plus souvent jusqu'au stop de −2 % ; le sortir tôt (ex. à −1 %) coûterait moins que le laisser courir.",
          "ref": "286 trades Auto zone : 7 trades alt ont croisé un BTC opposé (−0,75 $, 3 gagnants / 4 perdants, pire creux −1,6 %) contre +6,57 $ pour 235 autres. n trop petit ; sorties anticipées déjà testées ailleurs : neutres ou négatives. Aucune règle de sortie posée.",
          "juge": "≥ 20 cas : pour chaque trade, comparer le résultat final au résultat qu'aurait eu une sortie au 1er passage à −1 % (colonnes bx_*, bx_m1 = minutes à −1 %) ; n'envisager une règle que si la sortie bat le trade laissé courir dans les deux moitiés.", "extras": ["btc_cross."]},
+        {"id": "fiche_couleurs", "nom": "Fiche actif — taux de réussite réel par couleur (rouge / orange / vert) et par sens", "version": "v4.653", "depuis": t653, "cible": 40, "source": "manual",
+         "filtre": lambda h: bool((h.get("fiche") or {}).get("c")) and (_iso_ts(h.get("opened_at")) or 0) >= t653,
+         "groupe": lambda r: f"{r.get('sens')} · {r.get('fiche.c')}",
+         "hyp": "Les couleurs de la fiche (alignement des signaux) séparent les trades : plus de gagnants et un meilleur net en vert qu'en rouge, pour un même sens.",
+         "ref": "Aucune : la couleur n'avait jamais été mesurée sur des résultats. Les seuils (vert ≥ 7,5 sans blocage, rouge ≤ −3 ou blocage) sont des règles fixes, non étalonnées.",
+         "juge": "≥ 40 trades, avec au moins 10 par couleur et par sens avant toute conclusion, par vague ; comparer le net moyen et le taux de gagnants vert / orange / rouge (colonnes fiche_*). Le bot n'utilise PAS la couleur pour décider. Si le vert ne bat pas le rouge dans les deux moitiés, les règles de la fiche sont à revoir.", "extras": ["fiche."]},
         {"id": "paxg_autozone", "nom": "PAXG (or) en Auto zone — évaluation de l'actif, en parallèle d'un trade Top-Down ou manuel", "version": "v4.641", "depuis": t641, "cible": 30, "source": "manual",
          "filtre": lambda h: str(h.get("ticker") or "").upper() == "PAXG" and bool(h.get("zone_order")) and (_iso_ts(h.get("opened_at")) or 0) >= t641,
          "hyp": "Les zones Auto zone fonctionnent aussi sur l'or (PAXG) : mêmes règles, sans filtre BTC (l'or ne suit pas BTC), un trade Auto zone par actif même si Top-Down ou un trade manuel est ouvert.",
@@ -2980,6 +2987,19 @@ def _test_summary(t):
            "gagnants_pct": round(wins / len(vals) * 100, 1) if vals else None, "par_sens": side,
            "total_lignes_csv": len(rows), "hypothese": t["hyp"], "reference": t["ref"], "jugement": t["juge"],
            "statut": "prêt à juger" if n >= t["cible"] else "en cours"}
+    if t.get("groupe"):      # v4.653 : resultats par groupe (ex. sens + couleur de la fiche)
+        gr = {}
+        for r in cnt:
+            try:
+                k = str(t["groupe"](r))
+            except Exception:
+                k = "?"
+            d = gr.setdefault(k, {"n": 0, "net": 0.0, "g": 0})
+            d["n"] += 1
+            if r.get("net") is not None:
+                d["net"] += float(r["net"])
+                d["g"] += 1 if float(r["net"]) > 0 else 0
+        out["par_groupe"] = {k: {"n": d["n"], "net": round(d["net"], 3), "gagnants_pct": round(d["g"] / d["n"] * 100, 1)} for k, d in sorted(gr.items())}
     if t.get("par_actif"):
         pa = {}
         for r in cnt:
@@ -3911,6 +3931,22 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
     if not avant:
         avant.append("confirmation sur le niveau d'entrée ci-dessus (clôture M15 / H1 dans le sens du " + nom + ")")
     return ent, avant
+
+
+def fiche_pour_trade(ticker, direction):
+    """v4.653 — OBSERVATION SEULE : couleur de la fiche pour le sens d un trade (et pour l autre sens, a titre de comparaison) + tendances par cadre de temps. None si indisponible."""
+    try:
+        res = actif_fiche(ticker, "bot")
+    except Exception:
+        return None
+    sd = "long" if direction == "long" else "short"
+    od = "short" if sd == "long" else "long"
+    c = res.get("conclusion") or {}
+    a_, o_ = c.get(sd) or {}, c.get(od) or {}
+    ab = {"haussiere": "h", "baissiere": "b", "neutre": "n"}
+    return {"c": a_.get("couleur"), "s": a_.get("score"), "co": o_.get("couleur"), "so": o_.get("score"),
+            "t": {k: ab.get((v or {}).get("tendance"), "?") for k, v in (res.get("tfs") or {}).items() if isinstance(v, dict)},
+            "z": 1 if ((res.get("tfs") or {}).get("h1") or {}).get("zone_prix") else 0, "age": int(time.time() - (res.get("ts") or 0) / 1000)}
 
 
 @app.get("/api/actif/liste")
