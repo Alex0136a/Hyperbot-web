@@ -3978,6 +3978,10 @@ def actif_fiche(ticker: str, email: str = Depends(require_user)):
         verdict = "Tendances alignées à la BAISSE"
     elif ups and dns:
         verdict = "Tendances CONTRAIRES entre cadres de temps (prudence)"
+    elif dns >= 2 and ups == 0:
+        verdict = "Baisse sur " + " + ".join(v["label"] for v in tfs.values() if isinstance(v, dict) and v.get("tendance") == "baissiere") + " (autres cadres neutres)"
+    elif ups >= 2 and dns == 0:
+        verdict = "Hausse sur " + " + ".join(v["label"] for v in tfs.values() if isinstance(v, dict) and v.get("tendance") == "haussiere") + " (autres cadres neutres)"
     else:
         verdict = "Pas de tendance nette"
     concl = {"long": _fiche_conclusion(tfs, "long"), "short": _fiche_conclusion(tfs, "short")}
