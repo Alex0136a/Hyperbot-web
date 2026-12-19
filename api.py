@@ -3697,6 +3697,8 @@ _FICHE_HISTORIQUE = [
      "correction": "3 essais par cadre, bougies gardées par cadre (M15 75 s, H1 4 min, H4 15 min, Daily 1 h), « données incomplètes » sans couleur, rien d'enregistré dans les trades."},
     {"date": "19/12 04:01", "actif": "BTC", "version": "4.653", "probleme": "« Idée fausse sous 46 780 » alors que l'entrée était 45 652–46 535.", "correction": "Invalidation au-delà de la zone d'entrée la plus lointaine."},
     {"date": "19/12 04:07", "actif": "SOL", "version": "4.653", "probleme": "« Idée fausse au-dessus de 69,088 » pour un short à 60,3 (15 % du prix).", "correction": "Invalidation au-delà de la zone d'entrée la plus proche, étendue aux zones qui la chevauchent."},
+    {"date": "19/12 04:26", "actif": "BTC", "version": "4.654", "probleme": "Prix « dans une zone clé » alors que la zone n'avait qu'un contact (46 780–46 940) : entrées proposées sur ses bords et « 0,0 ATR de place ».",
+     "correction": "Une zone à 1 contact n'est plus une zone clé du prix (ni dans la fiche, ni dans la conclusion) ; accord « 1 contact »."},
     {"date": "19/12 04:20", "actif": "tous", "version": "4.654", "probleme": "Chaque correction faisait apparaître un nouveau défaut sur un autre actif (testée sur la seule dernière fiche).",
      "correction": "Banc de contrôle rejouant toutes les fiches reçues, par actif (12 fiches BTC / PAXG / SOL) avant chaque correction ; profil par actif (valeurs par défaut + surcharges documentées) ; cet historique."},
 ]
@@ -3748,7 +3750,7 @@ def _fiche_tf(cs, price, label, prof=None):
         ress = [z for z in zones if z["low"] >= price]
         sup = max(sups, key=lambda z: z["high"]) if sups else None
         res = min(ress, key=lambda z: z["low"]) if ress else None
-        dedans = next((z for z in zones if z["low"] < price < z["high"]), None)
+        dedans = next((z for z in zones if z["low"] < price < z["high"] and z["touches"] >= 2), None)      # v4.654 : une zone a 1 contact n est pas une zone cle
         def zj(z, sens):
             if not z:
                 return None
@@ -3845,7 +3847,7 @@ def _fiche_conclusion(tfs, side, prof=None):
         if zk and (k == "h1" or zk["contacts"] >= 2):
             cand.append(dict(zk, tf=W[k][0]))
     opp = min(cand, key=lambda z: abs(z["dist_pct"])) if cand else None
-    zpx = h1.get("zone_prix")
+    zpx = h1.get("zone_prix") if ((h1.get("zone_prix") or {}).get("contacts") or 0) >= 2 else None
     if zpx:                       # prix DANS une zone : son bord (haut pour un long, bas pour un short) est l obstacle le plus proche
         dz = zpx["dist_haut_pct"] if sg == 1 else zpx["dist_bas_pct"]
         if dz is not None and (sg == 1) == (dz >= 0) and (not opp or abs(dz) < abs(opp["dist_pct"])):
@@ -3879,6 +3881,7 @@ def _fiche_conclusion(tfs, side, prof=None):
             pts -= 0.5
             raisons.append(f"RSI {W[k][0]} {rk} : {'suracheté' if sg == 1 else 'survendu'}, entrée tardive")
     zp = (tfs.get("h1") or {}).get("zone_prix")
+    zp = zp if (zp or {}).get("contacts", 0) >= 2 else None
     if zp:
         plafond.append("zone")
         raisons.append(f"Prix DANS une zone clé H1 ({zp['bas']}–{zp['haut']}, {zp['contacts']} contact{'s' if zp['contacts'] > 1 else ''}) : attendre une sortie de zone")
@@ -3910,9 +3913,10 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
     lab = {"m15": "M15", "h1": "H1", "h4": "H4", "d1": "Daily"}
     # 1) entree sur retest : bord de la zone ccote prix (haut du support pour un long, bas de la resistance pour un short)
     zp = (tfs.get("h1") or {}).get("zone_prix")
+    zp = zp if (zp or {}).get("contacts", 0) >= 2 else None
     if zp:
         bord = zp["bas"] if sg == 1 else zp["haut"]
-        ent.append(f"Entrée à {bord} : {'bas' if sg == 1 else 'haut'} de la zone H1 où se trouve le prix ({zp['bas']}–{zp['haut']}, {zp['contacts']} contacts), sur rebond / rejet confirmé")
+        ent.append(f"Entrée à {bord} : {'bas' if sg == 1 else 'haut'} de la zone H1 où se trouve le prix ({zp['bas']}–{zp['haut']}, {zp['contacts']} contact{'s' if zp['contacts'] > 1 else ''}), sur rebond / rejet confirmé")
     zl = sorted([(abs((zone(k) or {}).get("dist_pct", 1e9)), k) for k in ("h1", "h4", "m15", "d1") if zone(k) and zone(k)["contacts"] >= 2])
     for _, k in zl:
         z = zone(k)
