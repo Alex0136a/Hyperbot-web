@@ -1733,7 +1733,7 @@ function FicheActifCard({ token }) {      // v4.652 : fiche actif (lecture seule
     const u = URL.createObjectURL(blob), a = document.createElement("a");
     a.href = u; a.download = `fiche_${d.ticker.replace(":","_")}_${new Date().toISOString().slice(0,16).replace(/[-:T]/g,"")}.csv`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u);
   };
-  const cc = c => c==="vert"?"#4ade80":c==="orange"?"#fb923c":"#f87171";
+  const cc = c => c==="vert"?"#4ade80":c==="orange"?"#fb923c":c==="gris"?"#94a3b8":"#f87171";
   const col = v => v==="haussiere"?"#4ade80":v==="baissiere"?"#f87171":"#94a3b8";
   const nuCol = p => p===1?"#4ade80":p===-1?"#f87171":"#fbbf24";
   const fx = v => v==null ? "—" : (typeof v==="number" ? String(v) : v);
@@ -1758,8 +1758,8 @@ function FicheActifCard({ token }) {      // v4.652 : fiche actif (lecture seule
         <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
           {["long","short"].map(s=>{ const c=(d.conclusion||{})[s]; if(!c) return null;
             return <div key={s} style={{flex:"1 1 260px",border:"2px solid "+cc(c.couleur),borderRadius:10,padding:"8px 10px",background:"#0b1220"}}>
-              <div style={{fontWeight:800,color:cc(c.couleur),fontSize:13}}>{c.couleur==="vert"?"🟢":c.couleur==="orange"?"🟠":"🔴"} {s==="long"?"LONG":"SHORT"} — {c.libelle.replace(/ \((long|short)\)/,"")}</div>
-              <div style={{color:"#64748b"}}>Score d'alignement {c.score} / {c.max}</div>
+              <div style={{fontWeight:800,color:cc(c.couleur),fontSize:13}}>{c.couleur==="vert"?"🟢":c.couleur==="orange"?"🟠":c.couleur==="gris"?"⚪":"🔴"} {s==="long"?"LONG":"SHORT"} — {c.libelle.replace(/ \((long|short)\)/,"")}</div>
+              {c.score!=null && <div style={{color:"#64748b"}}>Score d'alignement {c.score} / {c.max}</div>}
               {(c.raisons||[]).map((t,i)=><div key={i}>• {t}</div>)}
               {(c.entrees||[]).length>0 && <div style={{marginTop:6,color:"#93c5fd",fontWeight:700}}>Entrée à :</div>}
               {(c.entrees||[]).map((t,i)=><div key={"e"+i} style={{color:"#bfdbfe"}}>→ {t}</div>)}
@@ -1768,6 +1768,7 @@ function FicheActifCard({ token }) {      // v4.652 : fiche actif (lecture seule
             </div>; })}
         </div>
         <div style={{marginTop:6,color:"#fbbf24",fontWeight:700}}>{d.verdict}</div>
+        {d.erreurs && <div style={{color:"#f87171",fontSize:10}}>Erreurs de récupération : {Object.entries(d.erreurs).map(([k,v])=>`${k} (${v})`).join(" · ")}</div>}
         {["d1","h4","h1","m15"].map(k=>{ const x=(d.tfs||{})[k]; if(!x) return null; const n=x.nuage||{};
           return <div key={k} style={{marginTop:8,padding:"6px 8px",border:"1px solid #1e293b",borderRadius:8}}>
             <div style={{fontWeight:700,color:"#e2e8f0"}}>{x.label} — <span style={{color:col(x.tendance)}}>{x.tendance==="haussiere"?"HAUSSIÈRE":x.tendance==="baissiere"?"BAISSIÈRE":x.tendance==="neutre"?"neutre":"inconnue"}</span><span style={{color:"#64748b",fontWeight:400}}> (structure du prix, {x.bougies} bougies)</span></div>

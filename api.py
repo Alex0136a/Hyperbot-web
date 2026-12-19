@@ -3944,6 +3944,8 @@ def fiche_pour_trade(ticker, direction):
     c = res.get("conclusion") or {}
     a_, o_ = c.get(sd) or {}, c.get(od) or {}
     ab = {"haussiere": "h", "baissiere": "b", "neutre": "n"}
+    if a_.get("couleur") not in ("vert", "orange", "rouge"):
+        return None                    # fiche incomplete : rien n est enregistre
     return {"c": a_.get("couleur"), "s": a_.get("score"), "co": o_.get("couleur"), "so": o_.get("score"),
             "t": {k: ab.get((v or {}).get("tendance"), "?") for k, v in (res.get("tfs") or {}).items() if isinstance(v, dict)},
             "z": 1 if ((res.get("tfs") or {}).get("h1") or {}).get("zone_prix") else 0, "age": int(time.time() - (res.get("ts") or 0) / 1000)}
@@ -3984,16 +3986,22 @@ def actif_fiche(ticker: str, email: str = Depends(require_user)):
         px = None
     tfs, errors, candles = {}, {}, {}
     for tf, key, cnt, label in _FICHE_TFS:
-        try:
-            step = _CANDLE_MS[tf]
-            end = (now_ms // step) * step
-            raw = bot.info.post("/info", {"type": "candleSnapshot", "req": {"coin": t, "interval": tf, "startTime": int(end - (cnt + 2) * step), "endTime": now_ms}})
-            cs = [{"t": int(c["t"]), "o": float(c["o"]), "h": float(c["h"]), "l": float(c["l"]), "c": float(c["c"])} for c in (raw or []) if int(c["t"]) < end][-cnt:]
-            candles[key] = cs
-            if px is None and cs and key == "m15":
-                px = cs[-1]["c"]
-        except Exception as e:
-            errors[key] = f"{type(e).__name__}"
+        for essai in range(3):                  # v4.653 : 3 essais (pause 0,7 s puis 1,6 s) : une limite de debit passagere (429) ne doit pas vider un cadre de temps
+            try:
+                step = _CANDLE_MS[tf]
+                end = (now_ms // step) * step
+                raw = bot.info.post("/info", {"type": "candleSnapshot", "req": {"coin": t, "interval": tf, "startTime": int(end - (cnt + 2) * step), "endTime": now_ms}})
+                cs = [{"t": int(c["t"]), "o": float(c["o"]), "h": float(c["h"]), "l": float(c["l"]), "c": float(c["c"])} for c in (raw or []) if int(c["t"]) < end][-cnt:]
+                if not cs:
+                    raise ValueError("aucune bougie")
+                candles[key] = cs
+                errors.pop(key, None)
+                if px is None and cs and key == "m15":
+                    px = cs[-1]["c"]
+                break
+            except Exception as e:
+                errors[key] = f"{type(e).__name__}: {str(e)[:70]}"
+                _t.sleep(0.7 if essai == 0 else 1.6)
         _t.sleep(0.08)
     if not px:
         raise HTTPException(status_code=404, detail=f"Aucun prix / aucune bougie pour {t}")
@@ -4035,12 +4043,20 @@ def actif_fiche(ticker: str, email: str = Depends(require_user)):
         verdict = "Hausse sur " + " + ".join(v["label"] for v in tfs.values() if isinstance(v, dict) and v.get("tendance") == "haussiere") + " (autres cadres neutres)"
     else:
         verdict = "Pas de tendance nette"
-    concl = {"long": _fiche_conclusion(tfs, "long"), "short": _fiche_conclusion(tfs, "short")}
+    manq = [v["label"] for v in tfs.values() if isinstance(v, dict) and v.get("erreur")]
+    if manq:       # v4.653 : cadre(s) manquant(s) : AUCUNE couleur (une conclusion sur un seul cadre de temps serait trompeuse)
+        verdict = "Données incomplètes : " + ", ".join(manq) + " indisponible(s)"
+        _g = {"couleur": "gris", "libelle": "DONNÉES INCOMPLÈTES : pas de conclusion", "score": None, "max": 12.5, "entrees": [], "aucun_trade_avant": [],
+              "raisons": ["Cadres de temps manquants : " + ", ".join(manq) + " (limite de débit Hyperliquid probable) : relance l'analyse dans quelques secondes."]}
+        concl = {"long": dict(_g), "short": dict(_g)}
+    else:
+        concl = {"long": _fiche_conclusion(tfs, "long"), "short": _fiche_conclusion(tfs, "short")}
     res = {"ticker": t, "prix": px, "variation": var, "flux": flux, "tfs": tfs, "verdict": verdict, "conclusion": concl,
            "ichimoku_resume": {k: {1: "au-dessus", 0: "dans", -1: "sous"}.get(v) for k, v in ich.items()},
            "erreurs": errors or None, "ts": now_ms, "version": be.BOT_VERSION,
            "avertissement": "Lecture de données publiques, aucune consigne de trading ; le bot n'en tient aucun compte. Les couleurs mesurent l'alignement des signaux (règles fixes), PAS une probabilité de gain mesurée."}
-    _FICHE_CACHE[t] = (_t.time(), res)
+    if not manq:                       # un resultat incomplet n est jamais garde en cache
+        _FICHE_CACHE[t] = (_t.time(), res)
     return res
 
 
