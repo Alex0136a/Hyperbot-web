@@ -3611,7 +3611,7 @@ def ichimoku_etat(tickers: str = "", email: str = Depends(require_user)):
 
 
 # ───────────────────── v4.651 — FICHE ACTIF (LECTURE SEULE) ─────────────────────
-_FICHE_TFS = (("15m", "m15", 220, "M15"), ("1h", "h1", 260, "H1"), ("4h", "h4", 260, "H4"), ("1d", "d1", 260, "Daily"))
+_FICHE_TFS = (("15m", "m15", 220, "M15"), ("1h", "h1", 260, "H1"), ("4h", "h4", 260, "H4"), ("1d", "d1", 120, "Daily"))   # v4.652 : rien au-dela du Daily, et 120 jours maximum d historique
 _FICHE_CACHE = {}
 
 
@@ -3645,22 +3645,44 @@ def _fiche_tf(cs, price, label):
     if tr == "inconnue":                       # actif recent : pas assez de bougies pour l EMA200
         tr, ef, es = _mtf.trend(cs, 20, 50)
         base = "EMA20 / EMA50"
-    out["tendance"] = tr
+    out["tendance_fond"] = tr                  # v4.652 : lecture lente (EMA), gardee a titre d information seulement
     out["tendance_base"] = base if tr != "inconnue" else None
+    # v4.652 : la TENDANCE est lue sur la STRUCTURE du prix (sommets / creux confirmes), pas sur des moyennes lentes
+    try:
+        zz = _mtf.zigzag_features(cs[-150:], price)
+    except Exception:
+        zz = None
+    st = "inconnue"
+    if zz:
+        hs, ls = zz.get("hs"), zz.get("ls")
+        if hs == "hh" and ls == "hl":
+            st = "haussiere"
+        elif hs == "lh" and ls == "ll":
+            st = "baissiere"
+        else:
+            st = "neutre"
+        out["structure"] = {"sommets": {"hh": "plus hauts", "lh": "plus bas"}.get(hs), "creux": {"hl": "plus hauts", "ll": "plus bas"}.get(ls),
+                            "segment": "haussier" if zz.get("leg") == 1 else "baissier", "dernier_pivot": zz.get("pp"), "dernier_pivot_type": "sommet" if zz.get("last") == "H" else "creux"}
+    out["tendance"] = st if st != "inconnue" else tr
     out["ema_rapide"], out["ema_lente"] = (round(ef, 6) if ef else None), (round(es, 6) if es else None)
     a = _mtf.atr(cs[-60:]) or 0
     out["atr_pct"] = round(a / price * 100, 3) if price and a else None
     out["rsi"] = _fiche_rsi(cs)
     try:
         zones = _mtf.find_zones(cs, pivot=2, lookback=120, merge_atr=0.6)
-        sup, res = _mtf.nearest_zones(zones, price)
+        sups = [z for z in zones if z["high"] <= price]
+        ress = [z for z in zones if z["low"] >= price]
+        sup = max(sups, key=lambda z: z["high"]) if sups else None
+        res = min(ress, key=lambda z: z["low"]) if ress else None
+        dedans = next((z for z in zones if z["low"] < price < z["high"]), None)
         def zj(z, sens):
             if not z:
                 return None
             edge = z["high"] if sens == "sup" else z["low"]
             return {"bas": round(z["low"], 6), "haut": round(z["high"], 6), "contacts": z["touches"], "dist_pct": round((edge / price - 1) * 100, 2)}
         out["support"], out["resistance"] = zj(sup, "sup"), zj(res, "res")
-        out["dans_zone"] = bool(sup and res and sup is res) or bool(sup and sup["low"] <= price <= sup["high"]) or bool(res and res["low"] <= price <= res["high"])
+        out["dans_zone"] = bool(dedans)
+        out["zone_prix"] = ({"bas": round(dedans["low"], 6), "haut": round(dedans["high"], 6), "contacts": dedans["touches"]} if dedans else None)
     except Exception:
         out["support"] = out["resistance"] = None
     try:
@@ -3718,12 +3740,14 @@ def _fiche_conclusion(tfs, side):
         p = n.get("pos")
         if p is None:
             continue
+        dd = abs(n.get("dist_pct") or 0)
+        wn = w * (0.5 if 0 < dd < 0.3 else 1.0)        # v4.652 : prix a moins de 0,3 % du bord du nuage = demi-poids (pas un oui / non)
         if p == 0:
             dans.append(W[k][0])
         elif p == sg:
-            pts += w
+            pts += wn
         else:
-            pts -= w
+            pts -= wn
     if dans:
         raisons.append(f"Prix DANS le nuage ({', '.join(dans)}) : situation indécise")
     ok_n = [W[k][0] for k in ("d1", "h4", "h1") if ((tfs.get(k) or {}).get("nuage") or {}).get("pos") == sg]
@@ -3762,6 +3786,16 @@ def _fiche_conclusion(tfs, side):
             plafond.append("RSI")
             pts -= 1.0
             raisons.append(f"RSI H1 {rsi} : survendu, vente tardive")
+    for k in ("h4", "d1"):
+        rk = (tfs.get(k) or {}).get("rsi")
+        if rk is not None and ((sg == 1 and rk > 70) or (sg == -1 and rk < 30)):
+            plafond.append("RSI")
+            pts -= 0.5
+            raisons.append(f"RSI {W[k][0]} {rk} : {'suracheté' if sg == 1 else 'survendu'}, entrée tardive")
+    zp = (tfs.get("h1") or {}).get("zone_prix")
+    if zp:
+        plafond.append("zone")
+        raisons.append(f"Prix DANS une zone clé H1 ({zp['bas']}–{zp['haut']}, {zp['contacts']} contact{'s' if zp['contacts'] > 1 else ''}) : attendre une sortie de zone")
     n_h1, n_h4 = (tfs.get("h1") or {}).get("nuage") or {}, (tfs.get("h4") or {}).get("nuage") or {}
     if n_h1.get("pos") == 0 and n_h4.get("pos") == 0:
         veto.append("prix dans le nuage H1 ET H4")
@@ -3813,7 +3847,7 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
         ent.append(f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {niv}")
     # « Aucun trade avant »
     if contre_tf:
-        avant.append(f"{' / '.join(contre_tf)} redevenu{'s' if len(contre_tf) > 1 else ''} {'haussier' if sg == 1 else 'baissier'} (aujourd'hui à contre-courant)")
+        avant.append(f"structure {' / '.join(contre_tf)} retournée {'à la hausse (creux plus haut puis sommet plus haut)' if sg == 1 else 'à la baisse (sommet plus bas puis creux plus bas)'}")
     for k in ("h1", "h4"):
         p = ((tfs.get(k) or {}).get("nuage") or {}).get("pos")
         if p is not None and p != sg:
@@ -3821,7 +3855,9 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
     if "peu de place" in plafond and zo:
         avant.append(f"{'résistance' if sg == 1 else 'support'} {kk} dégagée en clôture, ou retour vers le niveau d'entrée ci-dessus")
     if "RSI" in plafond:
-        avant.append("RSI H1 revenu entre 30 et 70 (pas de poursuite d'un mouvement étiré)")
+        avant.append("RSI revenu entre 30 et 70 (pas de poursuite d'un mouvement étiré)")
+    if "zone" in plafond:
+        avant.append("sortie de la zone H1 où se trouve le prix (clôture H1 au-dessus pour un long, en dessous pour un short)")
     if col == "vert":
         z = zone("h1")
         a = (tfs.get("h1") or {}).get("atr_pct")
