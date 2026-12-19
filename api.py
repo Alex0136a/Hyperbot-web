@@ -3669,7 +3669,7 @@ def _fiche_tf(cs, price, label):
     out["atr_pct"] = round(a / price * 100, 3) if price and a else None
     out["rsi"] = _fiche_rsi(cs)
     try:
-        zones = _mtf.find_zones(cs, pivot=2, lookback=120, merge_atr=0.6)
+        zones = _mtf.find_zones(cs, pivot=2, lookback=120, merge_atr=0.6, max_width_atr=2.0)   # v4.652 : zone limitee a 2 ATR de large (pas de « zone unique » de 17 contacts sur 4,6 %)
         sups = [z for z in zones if z["high"] <= price]
         ress = [z for z in zones if z["low"] >= price]
         sup = max(sups, key=lambda z: z["high"]) if sups else None
@@ -3682,7 +3682,8 @@ def _fiche_tf(cs, price, label):
             return {"bas": round(z["low"], 6), "haut": round(z["high"], 6), "contacts": z["touches"], "dist_pct": round((edge / price - 1) * 100, 2)}
         out["support"], out["resistance"] = zj(sup, "sup"), zj(res, "res")
         out["dans_zone"] = bool(dedans)
-        out["zone_prix"] = ({"bas": round(dedans["low"], 6), "haut": round(dedans["high"], 6), "contacts": dedans["touches"]} if dedans else None)
+        out["zone_prix"] = ({"bas": round(dedans["low"], 6), "haut": round(dedans["high"], 6), "contacts": dedans["touches"],
+                             "dist_haut_pct": round((dedans["high"] / price - 1) * 100, 2), "dist_bas_pct": round((dedans["low"] / price - 1) * 100, 2)} if dedans else None)
     except Exception:
         out["support"] = out["resistance"] = None
     try:
@@ -3764,12 +3765,17 @@ def _fiche_conclusion(tfs, side):
     h1 = tfs.get("h1") or {}
     atr = h1.get("atr_pct")
     opp = h1.get("resistance") if sg == 1 else h1.get("support")
+    zpx = h1.get("zone_prix")
+    if zpx:                       # prix DANS une zone : son bord (haut pour un long, bas pour un short) est l obstacle le plus proche
+        dz = zpx["dist_haut_pct"] if sg == 1 else zpx["dist_bas_pct"]
+        if dz is not None and (sg == 1) == (dz >= 0) and (not opp or abs(dz) < abs(opp["dist_pct"])):
+            opp = {"dist_pct": dz, "bord_zone": True}
     if opp and atr:
         room = abs(opp["dist_pct"]) / atr
         if room < 1:
             plafond.append("peu de place")
             pts -= 1.5
-            raisons.append(f"{'Résistance' if sg == 1 else 'Support'} H1 très proche ({abs(opp['dist_pct'])} % = {room:.1f} ATR) : peu de place")
+            raisons.append(f"{('Haut de la zone H1' if sg == 1 else 'Bas de la zone H1') if opp.get('bord_zone') else ('Résistance H1' if sg == 1 else 'Support H1')} très proche ({abs(opp['dist_pct'])} % = {room:.1f} ATR) : peu de place")
         elif room < 2:
             pts -= 0.5
             raisons.append(f"{'Résistance' if sg == 1 else 'Support'} H1 à {abs(opp['dist_pct'])} % ({room:.1f} ATR)")
@@ -3823,10 +3829,13 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
         return (tfs.get(k) or {}).get("resistance" if sg == 1 else "support")
     lab = {"m15": "M15", "h1": "H1", "h4": "H4", "d1": "Daily"}
     # 1) entree sur retest : bord de la zone ccote prix (haut du support pour un long, bas de la resistance pour un short)
-    for k in ("h1", "h4", "m15", "d1"):
+    zp = (tfs.get("h1") or {}).get("zone_prix")
+    if zp:
+        bord = zp["bas"] if sg == 1 else zp["haut"]
+        ent.append(f"Entrée à {bord} : {'bas' if sg == 1 else 'haut'} de la zone H1 où se trouve le prix ({zp['bas']}–{zp['haut']}, {zp['contacts']} contacts), sur rebond / rejet confirmé")
+    zl = sorted([(abs((zone(k) or {}).get("dist_pct", 1e9)), k) for k in ("h1", "h4", "m15", "d1") if zone(k) and zone(k)["contacts"] >= 2])
+    for _, k in zl:
         z = zone(k)
-        if not z:
-            continue
         key = (z["bas"], z["haut"])
         if key in seen:
             continue
@@ -3837,16 +3846,19 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
     # 2) entree sur cassure : sortie de la zone adverse H1
     zo = zopp("h1") or zopp("h4")
     kk = "H1" if zopp("h1") else "H4"
-    if zo:
+    if zp:                                  # prix dans une zone : la cassure est celle du bord de la zone
+        niv = zp["haut"] if sg == 1 else zp["bas"]
+        ent.append(f"Entrée sur cassure : clôture H1 {'au-dessus de' if sg == 1 else 'sous'} {niv} ({'haut' if sg == 1 else 'bas'} de la zone H1)")
+    elif zo:
         niv = zo["haut"] if sg == 1 else zo["bas"]
         ent.append(f"Entrée sur cassure : clôture {kk} {'au-dessus de' if sg == 1 else 'sous'} {niv} ({'résistance' if sg == 1 else 'support'} {kk})")
     # invalidation : sous le support H1 (long) / au-dessus de la resistance H1 (short)
-    z1 = zone("h1") or zone("h4")
+    z1 = {"bas": zp["bas"], "haut": zp["haut"]} if zp else (zone("h1") or zone("h4"))
     if z1:
         niv = z1["bas"] if sg == 1 else z1["haut"]
         ent.append(f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {niv}")
     # « Aucun trade avant »
-    if contre_tf:
+    if contre_tf and col == "rouge":              # en orange, un cadre contraire est une raison de prudence, pas une condition d attente
         avant.append(f"structure {' / '.join(contre_tf)} retournée {'à la hausse (creux plus haut puis sommet plus haut)' if sg == 1 else 'à la baisse (sommet plus bas puis creux plus bas)'}")
     for k in ("h1", "h4"):
         p = ((tfs.get(k) or {}).get("nuage") or {}).get("pos")
