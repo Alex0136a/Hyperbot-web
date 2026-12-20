@@ -2728,6 +2728,8 @@ Tout trade est risqué : le mot n'apprend rien. « 50/50 » annonçait une proba
 - vert : « FAVORABLE : signaux alignés »
 Banc de non-régression : 17 fiches rejouées, 0 problème (scores et couleurs identiques).
 
+**Fiche, marché Forex / Or fermé** : la fiche ne signalait pas que le marché de l'or était fermé (samedi soir : ATR H1 0,05 %, 52 transactions en 10 min). Pour PAXG et les devises xyz, un bandeau « 🔒 Marché Forex / Or FERMÉ » s'affiche en tête de la fiche quand `is_forex_open()` (même règle que le bot) est faux, et le CSV contient une ligne `marche_ferme`. Affichage seul : aucune couleur ni score modifié. L'état est aussi enregistré à l'ouverture d'un trade manuel paper (`fiche.mf`). Entrée ajoutée à l'historique des corrections (PAXG).
+
 **Fiche, correctif PAXG (compression H1)** : quand l'H1 est très calme (PAXG 21:50 : ATR H1 0,051 %), les mesures en ATR H1 devenaient trop petites : « Idée fausse » à 0,06 % du prix (balayée par le bruit) et « place » gonflée (5,9 ATR). L'ATR de référence est désormais max(ATR H1, moitié de l'ATR H4), pour la « place » et la distance minimale d'invalidation (nouvelle fonction `_fiche_atr_eff`). Règle commune à tous les actifs ; elle ne joue que quand l'H1 est calme. Effet mesuré sur les 18 fiches du banc : seules les 4 fiches PAXG changent d'un point de score (aucune couleur ne change) ; les fiches BTC et SOL sont identiques. Invalidation du short PAXG : 3 643,85 au lieu de 3 637,1. Entrée ajoutée à l'historique des corrections (PAXG).
 
 ## v4.655 — Connexion Hyperliquid : plus de WebSocket perdus quand la connexion échoue (429)

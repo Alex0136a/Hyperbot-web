@@ -3707,6 +3707,8 @@ _FICHE_HISTORIQUE = [
      "correction": "Distance minimale entre le prix et l'invalidation : 1 ATR H1 (réglage du profil `invalid_min_atr`). Aucune couleur ni score modifié."},
     {"date": "19/12 21:50", "actif": "PAXG", "version": "4.656", "probleme": "H1 en compression (ATR H1 0,051 %) : « Idée fausse » à 0,06 % du prix et « place » gonflée (5,9 ATR) : mesures en ATR H1 devenues trop petites.",
      "correction": "ATR de référence = max(ATR H1, moitié de l'ATR H4) pour la « place » et la distance minimale d'invalidation. Ne change que les fiches où l'H1 est calme (BTC en range, PAXG)."},
+    {"date": "19/12 22:07", "actif": "PAXG", "version": "4.656", "probleme": "La fiche ne détectait pas que le marché Forex / Or était fermé (samedi soir) : ATR H1 0,05 %, 52 transactions en 10 min, structure et zones issues d'un carnet fin, présentés comme une lecture normale.",
+     "correction": "Bandeau « Marché FERMÉ » dans la fiche et ligne `marche_ferme` dans le CSV (même règle que le bot : is_forex_open). Affichage seul : aucune couleur ni score modifié ; l'état est aussi enregistré à l'ouverture d'un trade pour mesurer ces trades à part."},
     {"date": "19/12 04:20", "actif": "tous", "version": "4.654", "probleme": "Chaque correction faisait apparaître un nouveau défaut sur un autre actif (testée sur la seule dernière fiche).",
      "correction": "Banc de contrôle rejouant toutes les fiches reçues, par actif (12 fiches BTC / PAXG / SOL) avant chaque correction ; profil par actif (valeurs par défaut + surcharges documentées) ; cet historique."},
 ]
@@ -4032,6 +4034,20 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
     return ent, avant
 
 
+def _fiche_marche_ferme(t):
+    """v4.656 : True si l actif suit un marche Forex / Or (PAXG, devises xyz) et que ce marche est ferme (week-end, nuit).
+    Meme regle que le bot (be.is_forex_open). Affichage seul : aucune couleur ni score modifie."""
+    try:
+        cfg = bot.cfg
+        fx = set()
+        for k in ("FOREX_SYMBOLS", "FOREX_SCALP_SYMBOLS", "FXSWING_SYMBOLS", "FOREX_MODE_SYMBOLS"):
+            fx |= {str(x).upper().split(":")[-1] for x in (cfg.get(k) or [])}
+        fx |= {"PAXG"}
+        return t in fx and not be.is_forex_open()
+    except Exception:
+        return False
+
+
 def fiche_pour_trade(ticker, direction):
     """v4.653 — OBSERVATION SEULE : couleur de la fiche pour le sens d un trade (et pour l autre sens, a titre de comparaison) + tendances par cadre de temps. None si indisponible."""
     try:
@@ -4047,6 +4063,7 @@ def fiche_pour_trade(ticker, direction):
         return None                    # fiche incomplete : rien n est enregistre
     return {"c": a_.get("couleur"), "s": a_.get("score"), "co": o_.get("couleur"), "so": o_.get("score"),
             "t": {k: ab.get((v or {}).get("tendance"), "?") for k, v in (res.get("tfs") or {}).items() if isinstance(v, dict)},
+            "mf": 1 if res.get("marche_ferme") else 0,
             "z": 1 if ((res.get("tfs") or {}).get("h1") or {}).get("zone_prix") else 0, "age": int(time.time() - (res.get("ts") or 0) / 1000)}
 
 
@@ -4170,6 +4187,8 @@ def actif_fiche(ticker: str, email: str = Depends(require_user)):
     res = {"ticker": t, "prix": px, "variation": var, "flux": flux, "tfs": tfs, "verdict": verdict, "conclusion": concl,
            "profil": {k: v for k, v in _fiche_profil(t).items() if not k.startswith("_")}, "profil_specifique": _fiche_profil(t)["_specifique"],
            "ichimoku_resume": {k: {1: "au-dessus", 0: "dans", -1: "sous"}.get(v) for k, v in ich.items()},
+           "marche_ferme": ("Marché Forex / Or FERMÉ (week-end ou nuit) : PAXG continue de s'échanger sur Hyperliquid mais sur un carnet fin et sans l'or de référence. "
+                            "Volatilité (ATR), structure, zones et flux peu fiables ; risque de saut (gap) à la réouverture du marché.") if _fiche_marche_ferme(t) else None,
            "erreurs": errors or None, "ts": now_ms, "version": be.BOT_VERSION,
            "avertissement": "Lecture de données publiques, aucune consigne de trading ; le bot n'en tient aucun compte. Les couleurs mesurent l'alignement des signaux (règles fixes), PAS une probabilité de gain mesurée."}
     if not manq:                       # un resultat incomplet n est jamais garde en cache
