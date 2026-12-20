@@ -4317,7 +4317,8 @@ def server_status(email: str = Depends(require_user)):
     try:
         lt = getattr(bot, "_last_ws_tick", None)
         out["ws"] = {"connected": bot.info is not None, "healthy": bool(bot._is_ws_healthy()) if bot.info is not None else False,
-                     "last_tick_age_s": round(now - lt, 1) if lt else None, "stale_after_s": bot.cfg.get("WS_STALE_AFTER_SEC", 20)}
+                     "last_tick_age_s": round(now - lt, 1) if lt else None, "stale_after_s": bot.cfg.get("WS_STALE_AFTER_SEC", 20),
+                     "diag": bot.ws_diag(), "resume": bot._ws_diag_resume()}
         lc = getattr(bot, "_last_cycle_ts", None)
         out["last_cycle_age_s"] = round(now - lc, 1) if lc else None
         out["cycle_interval_s"] = bot.cfg.get("CYCLE_INTERVAL", 10)

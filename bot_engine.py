@@ -47,7 +47,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.656"
+BOT_VERSION = "4.657"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -7917,6 +7917,21 @@ class BotEngine:
                     pass
         threading.Thread(target=_loop, name="ws-watchdog", daemon=True).start()
 
+    def _ws_diag_resume(self):
+        """v4.657 : resume lisible de l etat des flux au moment de l alarme (diagnostic seul) : age du dernier prix / message / transaction, age de la connexion, temps de traitement."""
+        try:
+            now = time.time()
+            def _a(t):
+                return "jamais" if not t else f"{now - t:.0f}s"
+            d = _WS_DIAG
+            n = d.get("msgs") or 0
+            return ("dernier prix il y a " + _a(getattr(self, "_last_ws_tick", None)) + " ; dernier message WS " + _a(d.get("last_msg"))
+                    + " ; derniere transaction WS " + _a(getattr(self, "_ws_trades_last_any", None))
+                    + " ; connexion agee de " + _a(d.get("opened_at")) + f" ({n} msg, traitement max {d.get('max_ms', 0):.0f} ms, {d.get('slow', 0)} > 200 ms)"
+                    + (" ; fermeture signalee par le SDK" if d.get("closed_at") is not None else " ; aucune fermeture signalee"))
+        except Exception as e:
+            return f"aucun tick depuis {self.cfg.get('WS_STALE_AFTER_SEC', 10)}s ; diagnostic indisponible ({e})"
+
     def _check_ws_health_alert(self):
         """Verrouille l appel (cycle + veille) : un seul controle a la fois, jamais deux reconnexions en parallele."""
         lock = getattr(self, "_ws_check_lock", None)
@@ -7980,6 +7995,19 @@ class BotEngine:
                     self.emit("log", {"msg": f"🔌 WebSocket : {e['text']}", "level": "warn"})
         except Exception:
             pass
+        # v4.657 : l alarme est ecrite AVANT la tentative de reconnexion (elle s ecrivait apres, avec l etat d avant : ordre trompeur) et detaille l age de chaque flux
+        if self._ws_was_healthy is None:
+            self._ws_was_healthy = healthy
+        elif healthy != self._ws_was_healthy:
+            if healthy:
+                msg = "✅ WebSocket retabli — surveillance temps reel des positions active"
+                self.emit("log", {"msg": msg, "level": "ok"})
+                self.emit("ws_event", {"kind": "restored", "message": msg})
+            else:
+                msg = f"🔴 ALARME — WebSocket hors service ({self._ws_diag_resume()}) — bascule sur surveillance par cycle ({self.cfg.get('CYCLE_INTERVAL')}s)"
+                self.emit("log", {"msg": msg, "level": "error"})
+                self.emit("ws_event", {"kind": "disconnected", "message": msg})
+            self._ws_was_healthy = healthy
         if healthy:
             self._ws_retry_n = 0
         if not healthy:
@@ -8026,21 +8054,6 @@ class BotEngine:
                     self.emit("log", {"msg": msg, "level": "warn"})
                     self.emit("ws_event", {"kind": "reconnect_failed", "message": msg})
 
-        if self._ws_was_healthy is None:
-            self._ws_was_healthy = healthy
-            return
-        if healthy == self._ws_was_healthy:
-            return
-        if healthy:
-            msg = "✅ WebSocket retabli — surveillance temps reel des positions active"
-            self.emit("log", {"msg": msg, "level": "ok"})
-            self.emit("ws_event", {"kind": "restored", "message": msg})
-        else:
-            stale_after = self.cfg.get("WS_STALE_AFTER_SEC", 20)
-            msg = f"🔴 ALARME — WebSocket hors service (aucun tick depuis {stale_after}s) — bascule sur surveillance par cycle ({self.cfg.get('CYCLE_INTERVAL')}s)"
-            self.emit("log", {"msg": msg, "level": "error"})
-            self.emit("ws_event", {"kind": "disconnected", "message": msg})
-        self._ws_was_healthy = healthy
 
     def _maybe_manage_position_via_cycle(self, symbol, price, state):
         """Le WebSocket (_on_ws_allmids) est desormais la source PRINCIPALE de

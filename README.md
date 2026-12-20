@@ -2720,6 +2720,14 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.657 — WebSocket : diagnostic des coupures (aucun changement de comportement)
+
+Contexte : le 19/12 au soir, trois alarmes « WebSocket hors service » (21:38, 22:41, 22:44) puis deux reconnexions à 13 s d'intervalle, sans ligne « 🔌 connexion fermée » : le flux se tait sans fermeture signalée. Cause non identifiée (hypothèse non prouvée : rafale d'instantanés bougies / transactions traitée par le fil unique du SDK pendant plus de 10 s). Cette version ne corrige rien, elle sert à trancher :
+- L'alarme est écrite AVANT la tentative de reconnexion (avant : après, avec l'état d'avant, d'où « Reconnexion effectuée » puis « ALARME » puis « rétabli »).
+- La ligne d'alarme détaille : âge du dernier prix, du dernier message WS, de la dernière transaction WS, âge de la connexion, nombre de messages, temps de traitement max, messages > 200 ms, fermeture signalée ou non par le SDK (`_ws_diag_resume`).
+- Panneau « Serveur » : ligne « WebSocket (diagnostic) » (connexion n°, âge, messages, temps de traitement moyen / max, reconnexions, flux transactions vivant) et les derniers événements.
+- À décider après lecture des chiffres : délai de grâce après reconnexion (non fait).
+
 ## v4.656 — Fiche actif : libellés sans « risqué » ni « 50/50 »
 
 Tout trade est risqué : le mot n'apprend rien. « 50/50 » annonçait une probabilité jamais mesurée. Les libellés décrivent maintenant uniquement l'état des signaux (aucun changement de score, de couleur ni de règle de décision) :
