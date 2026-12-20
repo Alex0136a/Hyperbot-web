@@ -2720,6 +2720,14 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.658 — Auto zone : le mode tendance exige un Daily favorable en structure
+
+Constat (historique paper 19-20/12) : 17 longs Auto zone « fenêtre », −9,03 $ (5 gagnants). 10 étaient en mode tendance (stop 2 %, 24 h) : 1 gagnant, −8,75 $ (95 % de la perte, 6 des 7 stops loss) ; les 7 autres : 4 gagnants, −0,28 $. Le mode tendance ne vérifiait que « dernier prix au-dessus de l'EMA 20 en H1 et H4 et de l'EMA 5 en Daily » ; le Daily en structure (fiche actif) n'était jamais haussier sur ces 10 trades. Échantillon petit (10 trades, non indépendants) : décision à confirmer à ≥ 40 trades.
+- Nouvelle règle : le mode tendance n'est activé que si, EN PLUS du critère de moyennes, le Daily est favorable en structure (long : sommets ET creux plus hauts ; short : plus bas ; même lecture ZigZag que la fiche, `daily_structure_ok`). Sinon l'ordre reste un Auto zone normal (stop et objectif normaux, sortie d'hésitation active) : aucun ordre n'est supprimé.
+- Réglage `ZONEORD_TREND_D1_STRUCT` (1 = nouvelle règle, 0 = comportement d'avant). Toute erreur ou historique Daily insuffisant → pas de mode tendance.
+- Mesure : l'ordre porte `tm_d1_refus` quand il aurait été en mode tendance sans cette exigence ; colonne `tendance_refuse_daily` dans l'historique CSV, pour comparer plus tard ces trades aux autres.
+- Auto zone normal et ordres shorts : inchangés.
+
 ## v4.657 — WebSocket : diagnostic des coupures (aucun changement de comportement)
 
 Contexte : le 19/12 au soir, trois alarmes « WebSocket hors service » (21:38, 22:41, 22:44) puis deux reconnexions à 13 s d'intervalle, sans ligne « 🔌 connexion fermée » : le flux se tait sans fermeture signalée. Cause non identifiée (hypothèse non prouvée : rafale d'instantanés bougies / transactions traitée par le fil unique du SDK pendant plus de 10 s). Cette version ne corrige rien, elle sert à trancher :

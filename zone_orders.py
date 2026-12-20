@@ -10,7 +10,7 @@ import threading
 
 import mtf_analysis as mtf
 
-DEFAULTS = {"ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_LOCK_ARM_FRAC": 0.33, "ZONEORD_LOCK_FRACTION": 0.5, "ZONEORD_HOLD_H": 6, "ZONEORD_RECENT_ON": 1, "ZONEORD_REC_GRACE_H": 2.0, "ZONEORD_REC_TREND_H1": 1, "ZONEORD_REC_HOURS": 10, "ZONEORD_REC_MIN_VISITS": 2, "ZONEORD_REC_MERGE_ATR": 0.6, "ZONEORD_REC_ZONE_WIDTH_ATR": 2.0, "ZONEORD_REC_MAX_DIST_FRAC": 0.6, "ZONEORD_REC_MIN_RANGE_ATR": 6.0, "ZONEORD_REC_SL_ATR": 1.0, "ZONEORD_REC_BREAK_ATR": 1.0, "ZONEORD_M15_COUNTER_BLOCK": 1, "ZONEORD_JOURNAL_ON": 1, "ZONEORD_REC_EXPIRY_H": 4, "ZONEORD_BTC_ON": 1, "ZONEORD_TREND_ON": 1, "ZONEORD_TREND_SL_PCT": 2.0, "ZONEORD_TREND_TP_PCT": 6.0, "ZONEORD_TREND_LOCK_ARM": 2.0, "ZONEORD_TREND_LOCK_FRAC": 0.5, "ZONEORD_TREND_LOCK2_ARM": 4.0, "ZONEORD_TREND_LOCK2_FRAC": 0.8, "ZONEORD_TREND_HOLD_H": 24, "ZONEORD_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI", "SOL", "LINK", "AAVE", "PAXG"], "ZONEORD_ZONE_MAX_WIDTH_ATR": 1.0, "ZONEORD_ZONE_H4": 1, "ZONEORD_MIN_TOUCHES": 2, "ZONEORD_MIN_DIST_ATR": 0.1, "ZONEORD_SL_MAX_ATR": 1.0, "ZONEORD_MAX_DIST_ATR": 1.5,
+DEFAULTS = {"ZONEORD_TREND_D1_STRUCT": 1, "ZONEORD_ON": 1, "ZONEORD_LIVE": 0, "ZONEORD_LOCK_ON": 1, "ZONEORD_LOCK_ARM_FRAC": 0.33, "ZONEORD_LOCK_FRACTION": 0.5, "ZONEORD_HOLD_H": 6, "ZONEORD_RECENT_ON": 1, "ZONEORD_REC_GRACE_H": 2.0, "ZONEORD_REC_TREND_H1": 1, "ZONEORD_REC_HOURS": 10, "ZONEORD_REC_MIN_VISITS": 2, "ZONEORD_REC_MERGE_ATR": 0.6, "ZONEORD_REC_ZONE_WIDTH_ATR": 2.0, "ZONEORD_REC_MAX_DIST_FRAC": 0.6, "ZONEORD_REC_MIN_RANGE_ATR": 6.0, "ZONEORD_REC_SL_ATR": 1.0, "ZONEORD_REC_BREAK_ATR": 1.0, "ZONEORD_M15_COUNTER_BLOCK": 1, "ZONEORD_JOURNAL_ON": 1, "ZONEORD_REC_EXPIRY_H": 4, "ZONEORD_BTC_ON": 1, "ZONEORD_TREND_ON": 1, "ZONEORD_TREND_SL_PCT": 2.0, "ZONEORD_TREND_TP_PCT": 6.0, "ZONEORD_TREND_LOCK_ARM": 2.0, "ZONEORD_TREND_LOCK_FRAC": 0.5, "ZONEORD_TREND_LOCK2_ARM": 4.0, "ZONEORD_TREND_LOCK2_FRAC": 0.8, "ZONEORD_TREND_HOLD_H": 24, "ZONEORD_SYMBOLS": ["BTC", "ETH", "HYPE", "TAO", "SUI", "SOL", "LINK", "AAVE", "PAXG"], "ZONEORD_ZONE_MAX_WIDTH_ATR": 1.0, "ZONEORD_ZONE_H4": 1, "ZONEORD_MIN_TOUCHES": 2, "ZONEORD_MIN_DIST_ATR": 0.1, "ZONEORD_SL_MAX_ATR": 1.0, "ZONEORD_MAX_DIST_ATR": 1.5,
             "ZONEORD_CONFIRM_PCT": 0.1, "ZONEORD_SL_BUFFER_ATR": 0.3, "ZONEORD_SL_MAX_PCT": 6.0, "ZONEORD_MIN_RR": 1.5, "ZONEORD_MAX_RR": 4.0, "ZONEORD_TP_BUFFER_PCT": 0.3,
             "ZONEORD_NOTIONAL_USD": 60.0, "ZONEORD_LEVERAGE": 3, "ZONEORD_MAX_ORDERS": 5, "ZONEORD_EXPIRY_H": 48, "ZONEORD_BREAK_ATR": 0.5, "ZONEORD_TRAIL_PCT": 1.0}
 
@@ -359,6 +359,18 @@ class ZoneOrders:
                 if (1 if cl[-1] > ema else (-1 if cl[-1] < ema else 0)) != want:
                     return False
             return True
+        except Exception:
+            return False
+
+    def daily_structure_ok(self, t, side):
+        """v4.658 : vrai si la STRUCTURE du Daily est dans le sens du trade (long : sommets ET creux plus hauts ; short : plus bas), meme lecture que la fiche actif
+        (ZigZag sur bougies Daily cloturees). Toute erreur ou historique insuffisant -> False (le mode tendance n est pas active : comportement normal)."""
+        try:
+            cs = self.bot._mtf_candles(t, "1d", 120, cache_only=True) or []
+            zz = mtf.zigzag_features(cs[-150:])
+            if not zz:
+                return False
+            return (zz.get("hs"), zz.get("ls")) == (("hh", "hl") if side == "long" else ("lh", "ll"))
         except Exception:
             return False
 
@@ -787,6 +799,9 @@ class ZoneOrders:
     def _submit(self, t, side, v, pl, c):
         up = side == "long"
         tm = bool(int(c.get("ZONEORD_TREND_ON", 0))) and self.trend_aligned(t, side)      # v4.613 : cas exceptionnel, H1 + H4 + Daily alignees : le trade suit la tendance jusqu'au bout
+        tm_refus_d1 = False
+        if tm and int(float(c.get("ZONEORD_TREND_D1_STRUCT", 1))) and not self.daily_structure_ok(t, side):      # v4.658 : le mode tendance exige AUSSI un Daily favorable en structure (19-20/12 : 10 trades en mode tendance, 1 gagnant, -8,75 $, Daily jamais haussier en structure)
+            tm, tm_refus_d1 = False, True
         if tm:
             pl = {**pl, "sl_pct": max(float(pl["sl_pct"]), float(c["ZONEORD_TREND_SL_PCT"])), "tp_pct": float(c["ZONEORD_TREND_TP_PCT"])}
         trail = max(float(c["ZONEORD_TRAIL_PCT"]), 0.25 * pl["sl_pct"]) if not pl.get("recent") else max(0.5 * pl["sl_pct"], 0.15)
@@ -817,6 +832,9 @@ class ZoneOrders:
                                          f"{'un rebond' if up else 'un recul'} de {c['ZONEORD_CONFIRM_PCT']:g} % après retour au niveau ; annulé si la zone casse, si la tendance se retourne ou après {c['ZONEORD_EXPIRY_H']:g} h."]
                     if float(c.get("ZONEORD_HOLD_H", 0)) > 0:
                         it["max_hold_h"] = float(c["ZONEORD_HOLD_H"])
+                    if tm_refus_d1:
+                        it["tm_d1_refus"] = True        # mesure : l ordre aurait ete en mode tendance sans l exigence du Daily en structure
+                        it["reasons"] = list(it.get("reasons") or []) + ["📐 Mode tendance non activé : le Daily n'est pas favorable en structure (sommets et creux), l'ordre suit les réglages normaux."]
                     if tm:
                         it["trend_mode"] = True
                         it["max_hold_h"] = float(c["ZONEORD_TREND_HOLD_H"])
