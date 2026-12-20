@@ -3897,11 +3897,13 @@ def _fiche_conclusion(tfs, side, prof=None, prix=None):
     if veto:
         raisons.insert(0, "Blocage : " + " ; ".join(veto))
     if pts <= -3.0 or any(v.startswith("Daily ET H4") or v.startswith("H4 ET H1") for v in veto):
-        col, lib = "rouge", f"FORTEMENT DÉCONSEILLÉ ({nom})"
+        col, lib = "rouge", f"FORTEMENT DÉCONSEILLÉ : à contre-courant des signaux ({nom})"
     elif pts >= 7.5 and not veto and not plafond:
-        col, lib = "vert", f"Signaux alignés : favorable ({nom})"
+        col, lib = "vert", f"FAVORABLE : signaux alignés ({nom})"
     else:
-        col, lib = "orange", f"RISQUÉ, environ 50/50 ({nom})"
+        # v4.655 : « risqué » ne voulait rien dire (tout trade est risque) et « 50/50 » annoncait une probabilite jamais mesuree : on decrit l etat des signaux
+        _nuance = "penche défavorable" if pts < 2 else ("penche favorable" if pts >= 5 else "sans avantage net")
+        col, lib = "orange", f"SIGNAUX PARTAGÉS : {_nuance} ({nom})"
     entrees, avant = _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof, prix)
     return {"couleur": col, "libelle": lib, "score": round(pts, 1), "max": 12.5, "raisons": raisons[:6], "entrees": entrees, "aucun_trade_avant": avant}
 

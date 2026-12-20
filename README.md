@@ -2720,6 +2720,14 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.656 — Fiche actif : libellés sans « risqué » ni « 50/50 »
+
+Tout trade est risqué : le mot n'apprend rien. « 50/50 » annonçait une probabilité jamais mesurée. Les libellés décrivent maintenant uniquement l'état des signaux (aucun changement de score, de couleur ni de règle de décision) :
+- rouge : « FORTEMENT DÉCONSEILLÉ : à contre-courant des signaux »
+- orange : « SIGNAUX PARTAGÉS : penche défavorable / sans avantage net / penche favorable » (score < 2 / 2 à 5 / ≥ 5)
+- vert : « FAVORABLE : signaux alignés »
+Banc de non-régression : 17 fiches rejouées, 0 problème (scores et couleurs identiques).
+
 ## v4.655 — Connexion Hyperliquid : plus de WebSocket perdus quand la connexion échoue (429)
 
 - **Cause constatée** (journal du 19/12 21:05 : « Connexion Hyperliquid échouée — ClientError 429 — nouvelle tentative dans 30s ») : le SDK démarre le WebSocket AVANT les requêtes REST d'initialisation (`Info(skip_ws=False)`). Quand une requête échoue (429), la connexion WebSocket restait ouverte : 2 par tentative (multi-DEX puis repli), toutes les 30 s. Vérifié avec le SDK 0.24.1 : +2 threads par tentative. Hyperliquid limite chaque IP à 10 connexions WebSocket simultanées et 30 nouvelles par minute : les tentatives ratées pouvaient bloquer la vraie connexion.
