@@ -47,7 +47,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.654"
+BOT_VERSION = "4.655"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -2275,11 +2275,23 @@ def connect_hyperliquid(private_key, wallet_address):
         # forex levait une KeyError avalee silencieusement. Repli sans le
         # DEX xyz si l initialisation multi-DEX echoue (le reste du bot
         # continue de fonctionner, le forex live sera alors indisponible).
+        # v4.654 — FIX : Info(skip_ws=False) demarre le WebSocket AVANT les requetes REST d initialisation ; si l une d elles echoue (ex. 429), la
+        # connexion WebSocket restait ouverte (2 par tentative : multi-DEX puis repli), toutes les 30 s. Hyperliquid limite a 10 connexions WebSocket et
+        # 30 nouvelles connexions par minute PAR IP : les tentatives ratees finissaient par bloquer la vraie connexion. On initialise donc en REST seul
+        # (skip_ws=True) et on n attache le WebSocket qu apres reussite. Un 429 n a pas de raison de passer par le repli « sans DEX » : on le relance tel quel.
+        def _info_ws(dexs):
+            from hyperliquid.websocket_manager import WebsocketManager
+            _i = Info(constants.MAINNET_API_URL, skip_ws=True, perp_dexs=dexs)
+            _i.ws_manager = WebsocketManager(_i.base_url)
+            _i.ws_manager.start()
+            return _i
         try:
-            info = Info(constants.MAINNET_API_URL, skip_ws=False, perp_dexs=HL_PERP_DEXS)
+            info = _info_ws(HL_PERP_DEXS)
         except Exception as e_dex:
+            if "429" in str(e_dex)[:12] or getattr(e_dex, "status_code", None) == 429:
+                raise
             print(f"[connect_hyperliquid] Init multi-DEX {HL_PERP_DEXS} impossible ({e_dex}) — repli DEX natif seul (forex live indisponible).")
-            info = Info(constants.MAINNET_API_URL, skip_ws=False)
+            info = _info_ws(None)
         _ws_install_diag(info)      # v4.645
         # v4.99 — FIX BUG CRITIQUE : wallet_address est un compte NORMAL,
         # pas un vault Hyperliquid (fonctionnalite distincte, pools de fonds
@@ -8232,11 +8244,14 @@ class BotEngine:
         # abandonner _run() DEFINITIVEMENT (self.running=False, return) sans
         # aucune tentative de reconnexion — desormais on reessaie
         # indefiniment, toutes les 30s, jusqu a ce que la connexion aboutisse.
-        retry_delay = 30
+        _delays = [30, 45, 60, 90, 120]      # v4.654 : delai croissant (une limite de debit se vide en ~1 min ; marteler toutes les 30 s ne l aide pas)
+        _try = 0
         while True:
             self.info, self.exchange, conn_error = connect_hyperliquid(cfg["PRIVATE_KEY"], cfg["WALLET_ADDRESS"])
             if self.info is not None:
                 break
+            retry_delay = _delays[min(_try, len(_delays) - 1)]
+            _try += 1
             msg = f"Connexion Hyperliquid echouee — {conn_error} — nouvelle tentative dans {retry_delay}s."
             self.emit("log", {"msg": msg, "level": "error"})
             self.emit("ws_event", {"kind": "connect_failed", "message": msg})
