@@ -2728,6 +2728,8 @@ Tout trade est risqué : le mot n'apprend rien. « 50/50 » annonçait une proba
 - vert : « FAVORABLE : signaux alignés »
 Banc de non-régression : 17 fiches rejouées, 0 problème (scores et couleurs identiques).
 
+**Fiche, correctif PAXG (compression H1)** : quand l'H1 est très calme (PAXG 21:50 : ATR H1 0,051 %), les mesures en ATR H1 devenaient trop petites : « Idée fausse » à 0,06 % du prix (balayée par le bruit) et « place » gonflée (5,9 ATR). L'ATR de référence est désormais max(ATR H1, moitié de l'ATR H4), pour la « place » et la distance minimale d'invalidation (nouvelle fonction `_fiche_atr_eff`). Règle commune à tous les actifs ; elle ne joue que quand l'H1 est calme. Effet mesuré sur les 18 fiches du banc : seules les 4 fiches PAXG changent d'un point de score (aucune couleur ne change) ; les fiches BTC et SOL sont identiques. Invalidation du short PAXG : 3 643,85 au lieu de 3 637,1. Entrée ajoutée à l'historique des corrections (PAXG).
+
 ## v4.655 — Connexion Hyperliquid : plus de WebSocket perdus quand la connexion échoue (429)
 
 - **Cause constatée** (journal du 19/12 21:05 : « Connexion Hyperliquid échouée — ClientError 429 — nouvelle tentative dans 30s ») : le SDK démarre le WebSocket AVANT les requêtes REST d'initialisation (`Info(skip_ws=False)`). Quand une requête échoue (429), la connexion WebSocket restait ouverte : 2 par tentative (multi-DEX puis repli), toutes les 30 s. Vérifié avec le SDK 0.24.1 : +2 threads par tentative. Hyperliquid limite chaque IP à 10 connexions WebSocket simultanées et 30 nouvelles par minute : les tentatives ratées pouvaient bloquer la vraie connexion.

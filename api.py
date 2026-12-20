@@ -3705,6 +3705,8 @@ _FICHE_HISTORIQUE = [
      "correction": "Un obstacle (support / résistance) doit avoir au moins 2 contacts, sur tous les cadres de temps, pour « peu de place », la cassure et l'invalidation. Effet mesuré sur les 14 fiches du banc : aucune couleur ni score modifié."},
     {"date": "19/12 20:46", "actif": "BTC", "version": "4.654", "probleme": "Marché en range : « Idée fausse » à 0,5 % du prix (0,8 ATR H1), niveau touché par le simple bruit.",
      "correction": "Distance minimale entre le prix et l'invalidation : 1 ATR H1 (réglage du profil `invalid_min_atr`). Aucune couleur ni score modifié."},
+    {"date": "19/12 21:50", "actif": "PAXG", "version": "4.656", "probleme": "H1 en compression (ATR H1 0,051 %) : « Idée fausse » à 0,06 % du prix et « place » gonflée (5,9 ATR) : mesures en ATR H1 devenues trop petites.",
+     "correction": "ATR de référence = max(ATR H1, moitié de l'ATR H4) pour la « place » et la distance minimale d'invalidation. Ne change que les fiches où l'H1 est calme (BTC en range, PAXG)."},
     {"date": "19/12 04:20", "actif": "tous", "version": "4.654", "probleme": "Chaque correction faisait apparaître un nouveau défaut sur un autre actif (testée sur la seule dernière fiche).",
      "correction": "Banc de contrôle rejouant toutes les fiches reçues, par actif (12 fiches BTC / PAXG / SOL) avant chaque correction ; profil par actif (valeurs par défaut + surcharges documentées) ; cet historique."},
 ]
@@ -3787,6 +3789,16 @@ def _fiche_tf(cs, price, label, prof=None):
     return out
 
 
+def _fiche_atr_eff(tfs):
+    """v4.656 : ATR de reference pour « place » et distance d invalidation = max(ATR H1, moitie de l ATR H4).
+    Quand l H1 se comprime (bougies minuscules), son ATR devient trop petit : un stop a 0,05 % serait balaye par le bruit."""
+    a1 = (tfs.get("h1") or {}).get("atr_pct")
+    a4 = (tfs.get("h4") or {}).get("atr_pct")
+    if a1 and a4:
+        return max(a1, a4 / 2)
+    return a1
+
+
 def _fiche_conclusion(tfs, side, prof=None, prix=None):
     """v4.652 : conclusion PAR SENS (long / short) a partir de l alignement des signaux. Regles FIXES et lisibles ; ce n est PAS une probabilite mesuree
     (aucun etalonnage sur des resultats reels n a ete fait) : « vert » = signaux alignes, rien de plus."""
@@ -3846,7 +3858,7 @@ def _fiche_conclusion(tfs, side, prof=None, prix=None):
         if tk:
             pts += 0.5 if (tk > 0) == (sg == 1) else -0.5
     h1 = tfs.get("h1") or {}
-    atr = h1.get("atr_pct")
+    atr = _fiche_atr_eff(tfs)
     cand = []                      # v4.652 : obstacle le plus proche parmi H1 / H4 / Daily (H1 seul laissait passer un mur H4 a 0,9 ATR)
     for k in ("h1", "h4", "d1"):
         zk = (tfs.get(k) or {}).get("resistance" if sg == 1 else "support")
@@ -3985,7 +3997,7 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
             ent.append(f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {niv}")
     # v4.654 : distance minimale entre le prix et l invalidation (1 ATR H1 par defaut) : en range, un niveau colle au prix serait touche par le simple bruit
     _k = (prof or _FICHE_PROFIL_DEFAUT).get("invalid_min_atr", 1.0)
-    _a = (tfs.get("h1") or {}).get("atr_pct")
+    _a = _fiche_atr_eff(tfs)
     if prix and _a and _k:
         lim = prix * (1 - _a * _k / 100) if sg == 1 else prix * (1 + _a * _k / 100)
         for i_, e_ in enumerate(ent):
@@ -3994,7 +4006,7 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
                 if m_:
                     v_ = float(m_.group(1))
                     if (sg == 1 and v_ > lim) or (sg == -1 and v_ < lim):
-                        ent[i_] = f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {round(lim, 6)} (distance minimale : {_k:g} ATR H1 du prix, le niveau de zone {v_:g} est trop proche)"
+                        ent[i_] = f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {round(lim, 4 if lim < 10 else 2)} (distance minimale : {_k:g} ATR du prix = {_a * _k:.2f} %, le niveau de zone {v_:g} est trop proche)"
     # « Aucun trade avant »
     if contre_tf and col == "rouge":              # en orange, un cadre contraire est une raison de prudence, pas une condition d attente
         avant.append(f"structure {' / '.join(contre_tf)} retournée {'à la hausse (creux plus haut puis sommet plus haut)' if sg == 1 else 'à la baisse (sommet plus bas puis creux plus bas)'}")
