@@ -18,6 +18,7 @@ import os
 import sys
 import json
 import queue
+import re
 import threading
 import time
 from collections import deque
@@ -3662,6 +3663,7 @@ _FICHE_PROFIL_DEFAUT = {
     "nuage_demi_pct": 0.3,        # prix a moins de ce % du bord du nuage : demi-poids
     "rsi_haut": 70.0, "rsi_bas": 30.0,      # RSI etire (achat tardif / vente tardive)
     "place_min_atr": 1.0,         # place (en ATR H1) en dessous de laquelle « peu de place »
+    "invalid_min_atr": 1.0,       # distance minimale (en ATR H1) entre le prix et l'« Idée fausse » (evite un niveau colle au prix en range)
 }
 _FICHE_PROFILS = {
     # Aucune surcharge a ce jour : les valeurs par defaut ont suffi pour BTC, PAXG (M15 neutre sous 0,05 % d ATR) et SOL.
@@ -3701,6 +3703,8 @@ _FICHE_HISTORIQUE = [
      "correction": "Une zone à 1 contact n'est plus une zone clé du prix (ni dans la fiche, ni dans la conclusion) ; accord « 1 contact »."},
     {"date": "19/12 04:30", "actif": "BTC", "version": "4.654", "probleme": "Une zone H1 à 1 contact écartée des entrées servait encore à « peu de place » et au niveau de cassure (règle non uniforme).",
      "correction": "Un obstacle (support / résistance) doit avoir au moins 2 contacts, sur tous les cadres de temps, pour « peu de place », la cassure et l'invalidation. Effet mesuré sur les 14 fiches du banc : aucune couleur ni score modifié."},
+    {"date": "19/12 20:46", "actif": "BTC", "version": "4.654", "probleme": "Marché en range : « Idée fausse » à 0,5 % du prix (0,8 ATR H1), niveau touché par le simple bruit.",
+     "correction": "Distance minimale entre le prix et l'invalidation : 1 ATR H1 (réglage du profil `invalid_min_atr`). Aucune couleur ni score modifié."},
     {"date": "19/12 04:20", "actif": "tous", "version": "4.654", "probleme": "Chaque correction faisait apparaître un nouveau défaut sur un autre actif (testée sur la seule dernière fiche).",
      "correction": "Banc de contrôle rejouant toutes les fiches reçues, par actif (12 fiches BTC / PAXG / SOL) avant chaque correction ; profil par actif (valeurs par défaut + surcharges documentées) ; cet historique."},
 ]
@@ -3783,7 +3787,7 @@ def _fiche_tf(cs, price, label, prof=None):
     return out
 
 
-def _fiche_conclusion(tfs, side, prof=None):
+def _fiche_conclusion(tfs, side, prof=None, prix=None):
     """v4.652 : conclusion PAR SENS (long / short) a partir de l alignement des signaux. Regles FIXES et lisibles ; ce n est PAS une probabilite mesuree
     (aucun etalonnage sur des resultats reels n a ete fait) : « vert » = signaux alignes, rien de plus."""
     prof = prof or _FICHE_PROFIL_DEFAUT
@@ -3898,11 +3902,11 @@ def _fiche_conclusion(tfs, side, prof=None):
         col, lib = "vert", f"Signaux alignés : favorable ({nom})"
     else:
         col, lib = "orange", f"RISQUÉ, environ 50/50 ({nom})"
-    entrees, avant = _fiche_entrees(tfs, sg, col, contre_tf, plafond)
+    entrees, avant = _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof, prix)
     return {"couleur": col, "libelle": lib, "score": round(pts, 1), "max": 12.5, "raisons": raisons[:6], "entrees": entrees, "aucun_trade_avant": avant}
 
 
-def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
+def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
     """v4.652 : points d entree possibles (« Entrée à ») et situation attendue (« Aucun trade avant »). Niveaux = zones support / resistance
     des cadres de temps (aucune donnee future). Indication de lecture, pas une consigne."""
     nom = "long" if sg == 1 else "short"
@@ -3977,6 +3981,18 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond):
         if z1:
             niv = z1["bas"] if sg == 1 else z1["haut"]
             ent.append(f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {niv}")
+    # v4.654 : distance minimale entre le prix et l invalidation (1 ATR H1 par defaut) : en range, un niveau colle au prix serait touche par le simple bruit
+    _k = (prof or _FICHE_PROFIL_DEFAUT).get("invalid_min_atr", 1.0)
+    _a = (tfs.get("h1") or {}).get("atr_pct")
+    if prix and _a and _k:
+        lim = prix * (1 - _a * _k / 100) if sg == 1 else prix * (1 + _a * _k / 100)
+        for i_, e_ in enumerate(ent):
+            if e_.startswith("Idée fausse"):
+                m_ = re.search(r"(?:sous|au-dessus de) ([\d.]+)", e_)
+                if m_:
+                    v_ = float(m_.group(1))
+                    if (sg == 1 and v_ > lim) or (sg == -1 and v_ < lim):
+                        ent[i_] = f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {round(lim, 6)} (distance minimale : {_k:g} ATR H1 du prix, le niveau de zone {v_:g} est trop proche)"
     # « Aucun trade avant »
     if contre_tf and col == "rouge":              # en orange, un cadre contraire est une raison de prudence, pas une condition d attente
         avant.append(f"structure {' / '.join(contre_tf)} retournée {'à la hausse (creux plus haut puis sommet plus haut)' if sg == 1 else 'à la baisse (sommet plus bas puis creux plus bas)'}")
@@ -4136,7 +4152,7 @@ def actif_fiche(ticker: str, email: str = Depends(require_user)):
         concl = {"long": dict(_g), "short": dict(_g)}
     else:
         _pf = _fiche_profil(t)
-        concl = {"long": _fiche_conclusion(tfs, "long", _pf), "short": _fiche_conclusion(tfs, "short", _pf)}
+        concl = {"long": _fiche_conclusion(tfs, "long", _pf, px), "short": _fiche_conclusion(tfs, "short", _pf, px)}
     res = {"ticker": t, "prix": px, "variation": var, "flux": flux, "tfs": tfs, "verdict": verdict, "conclusion": concl,
            "profil": {k: v for k, v in _fiche_profil(t).items() if not k.startswith("_")}, "profil_specifique": _fiche_profil(t)["_specifique"],
            "ichimoku_resume": {k: {1: "au-dessus", 0: "dans", -1: "sous"}.get(v) for k, v in ich.items()},
