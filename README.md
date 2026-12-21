@@ -2720,6 +2720,12 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.659 — Fiche : couleur suivie aussi sur le Scalp (carte séparée)
+
+- Les scalps enregistraient déjà la couleur de la fiche à l'ouverture, mais la carte `fiche_couleurs` les mélangeait aux Auto zone. Elle est maintenant limitée aux trades hors Scalp, et une nouvelle carte `fiche_couleurs_scalp` suit le Scalp seul (cible 40 ; groupes « sens · couleur » ; colonnes `fiche_*` de l'historique CSV).
+- Constat de départ (20/12) : 2 scalps (EIGEN long), tous deux fiche rouge (« Daily ET H4 contre » alors que M15 et H1 étaient haussiers) : +0,03 $ et −0,79 $. Trop peu pour conclure.
+- Mesure seule : le bot n'utilise toujours pas la couleur pour décider. Une règle « H4 + H1 + M15 alignés exigés pour le Scalp » ne se décide qu'après au moins 40 scalps.
+
 ## v4.658 — Auto zone : le mode tendance exige un Daily favorable en structure
 
 Constat (historique paper 19-20/12) : 17 longs Auto zone « fenêtre », −9,03 $ (5 gagnants). 10 étaient en mode tendance (stop 2 %, 24 h) : 1 gagnant, −8,75 $ (95 % de la perte, 6 des 7 stops loss) ; les 7 autres : 4 gagnants, −0,28 $. Le mode tendance ne vérifiait que « dernier prix au-dessus de l'EMA 20 en H1 et H4 et de l'EMA 5 en Daily » ; le Daily en structure (fiche actif) n'était jamais haussier sur ces 10 trades. Échantillon petit (10 trades, non indépendants) : décision à confirmer à ≥ 40 trades.
