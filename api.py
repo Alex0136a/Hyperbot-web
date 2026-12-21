@@ -1199,6 +1199,13 @@ ADVANCED_SETTINGS = {
     "ZONEORD_MAX_RR":                  {"label": "Ordres sur zone - objectif plafonné à N fois le stop (ensuite le suiveur laisse courir)", "default": 4.0},
     "ZONEORD_NOTIONAL_USD":            {"label": "Ordres sur zone - taille de l'ordre (notionnel, $)", "default": 60.0},
     "ZONEORD_LEVERAGE":                {"label": "Ordres sur zone - levier", "default": 3},
+    "TESTANA_ON":                      {"label": "Test Analyse Actifs (PAPER seulement : le vert de la fiche décide) - 1 = actif, 0 = désactivé", "default": 1},
+    "TESTANA_NOTIONAL_USD":            {"label": "Test Analyse Actifs - taille de l'ordre (notionnel, $)", "default": 60.0},
+    "TESTANA_LEVERAGE":                {"label": "Test Analyse Actifs - levier", "default": 3},
+    "TESTANA_MAX_OPEN":                {"label": "Test Analyse Actifs - nombre maximal de trades ouverts en même temps", "default": 4},
+    "TESTANA_COOLDOWN_H":              {"label": "Test Analyse Actifs - délai (heures) avant de rouvrir le même actif et le même sens", "default": 4.0},
+    "TESTANA_HOLD_TREND_H":            {"label": "Test Analyse Actifs - durée maximale du profil Tendance/Swing (heures)", "default": 72.0},
+    "TESTANA_HOLD_SCALP_H":            {"label": "Test Analyse Actifs - durée maximale du profil Scalp/Auto zone (heures)", "default": 6.0},
     "ZONEORD_MAX_ORDERS":              {"label": "Ordres sur zone - nombre maximal d'ordres programmés en même temps", "default": 5},
     "ZONEORD_EXPIRY_H":                {"label": "Ordres sur zone - un ordre non déclenché est annulé après N heures", "default": 48},
     "ZONEORD_BREAK_ATR":               {"label": "Ordres sur zone - zone considérée cassée au-delà de N x ATR Daily (ordre annulé)", "default": 0.5},
@@ -1572,7 +1579,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1737,7 +1744,7 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 0,05 et 3 % du capital"
     if key == "TRENDF_FIXED_NOTIONAL_USD" and not (value == 0 or 10 <= value <= 600):
         return False, "0 (desactive) ou entre 10 et 600 $"
-    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK", "ZONEORD_TREND_D1_STRUCT") and value not in (0, 1):
+    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK", "ZONEORD_TREND_D1_STRUCT", "TESTANA_ON") and value not in (0, 1):
         return False, "1 (oui) ou 0 (non)"
     if key == "ZONEORD_TREND_SL_PCT" and not 0.3 <= value <= 10:
         return False, "entre 0,3 et 10 %"
@@ -2866,6 +2873,12 @@ def _tests_registry():
          "hyp": "Pour le Scalp, l'alignement H4 / H1 / M15 (Daily en bonus) lu par la fiche sépare les trades : plus de gagnants et un meilleur net en vert qu'en rouge, pour un même sens.",
          "ref": "Aucune : 2 scalps seulement au 20/12 (EIGEN long, fiche rouge pour les deux : H4 et Daily contre). Mesure seule : le bot n'utilise PAS la couleur pour décider.",
          "juge": "≥ 40 scalps, avec au moins 10 par couleur et par sens, par vague ; comparer net moyen et taux de gagnants vert / orange / rouge (colonnes fiche_*). Le Scalp déclenche rarement : prévoir plusieurs semaines. Une règle « H4 + H1 + M15 alignés exigés » ne se décide qu'après.", "extras": ["fiche."]},
+        {"id": "test_analyse_actifs", "nom": "Test Analyse Actifs — le vert de la fiche décide (paper), par profil et par sens", "version": "v4.660", "depuis": _loc_ts(2026, 12, 20, 21, 0), "cible": 40, "source": "manual",
+         "filtre": lambda h: bool(h.get("test_ana")),
+         "groupe": lambda r: f"{r.get('sens')} · {r.get('test_ana.profil')}",
+         "hyp": "Quand la fiche d'un actif est VERTE pour un sens, un trade ouvert à ce moment (stop sur « Idée fausse », sortie si la fiche devient rouge) fait mieux que les modes existants dont la fiche n'était jamais verte (19-20/12 : 19 trades, 0 vert, 6 gagnants, −9,8 $).",
+         "ref": "Auto zone et Scalp du 19-20/12 : 0 vert sur 19 trades (14 orange, 5 rouge), 6 gagnants, −9,79 $. Le vert n'a jamais été mesuré sur des résultats.",
+         "juge": "≥ 40 trades, avec au moins 10 par profil et par sens, par vague ; net moyen et taux de gagnants par profil (Tendance/Swing, Scalp/Auto zone). Le vert est rare : prévoir plusieurs semaines. Aucun autre mode n'est modifié par ce module.", "extras": ["test_ana.", "fiche."]},
         {"id": "paxg_autozone", "nom": "PAXG (or) en Auto zone — évaluation de l'actif, en parallèle d'un trade Top-Down ou manuel", "version": "v4.641", "depuis": t641, "cible": 30, "source": "manual",
          "filtre": lambda h: str(h.get("ticker") or "").upper() == "PAXG" and bool(h.get("zone_order")) and (_iso_ts(h.get("opened_at")) or 0) >= t641,
          "hyp": "Les zones Auto zone fonctionnent aussi sur l'or (PAXG) : mêmes règles, sans filtre BTC (l'or ne suit pas BTC), un trade Auto zone par actif même si Top-Down ou un trade manuel est ouvert.",
@@ -4081,6 +4094,18 @@ def actif_historique(ticker: str = "", email: str = Depends(require_user)):
     h = [e for e in _FICHE_HISTORIQUE if not t or e["actif"] in (t, "tous")]
     return {"ticker": t, "profil": {k: v for k, v in _fiche_profil(t).items() if not k.startswith("_")}, "surcharges": _fiche_profil(t)["_specifique"],
             "profil_defaut": dict(_FICHE_PROFIL_DEFAUT), "historique": list(reversed(h)), "total_corrections": len(_FICHE_HISTORIQUE)}
+
+
+@app.get("/api/testana/etat")
+def testana_etat(email: str = Depends(require_user)):
+    """v4.660 : etat du module « Test Analyse Actifs » (lecture seule) : dernier passage, couleur de chaque actif suivi, raison de l absence d entree, trades ouverts."""
+    ta = getattr(bot.manual, "testana", None)
+    if ta is None:
+        return {"ok": False}
+    ouverts = [{"id": i.get("id"), "ticker": i.get("ticker"), "sens": i.get("direction"), "profil": (i.get("test_ana") or {}).get("profil"),
+                "stop_pct": i.get("sl_pct"), "inval": (i.get("test_ana") or {}).get("inval"), "ouvert_ts": i.get("opened_at")} for i in ta.items_test(("opening", "open"))]
+    return {"ok": True, "actif": bool(int(float(ta.c("TESTANA_ON")))), "symboles": ta.symbols(), "etat": ta.etat, "ouverts": ouverts, "scan_sec": ta.c("TESTANA_SCAN_SEC"),
+            "regle": "Paper seulement. Vert de la fiche pour un sens → trade au marché ; stop sur « Idée fausse » ; sortie si la fiche devient rouge ; durée maximale du profil."}
 
 
 @app.get("/api/actif/liste")

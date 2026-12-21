@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.659";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.660";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1808,6 +1808,36 @@ function FicheActifCard({ token }) {      // v4.652 : fiche actif (lecture seule
   );
 }
 
+function TestAnaEtat({ token }) {      // v4.660 : état du module « Test Analyse Actifs » (paper, le vert de la fiche décide), lecture seule
+  const [s, setS] = useState({open:false, d:null, busy:false, err:""});
+  const load = async () => {
+    setS(x=>({...x, busy:true, err:""}));
+    try { const r = await apiCall("/api/testana/etat","GET",null,token); setS(x=>({...x, d:r, busy:false})); } catch(e) { setS(x=>({...x, busy:false, err:e.message})); }
+  };
+  const toggle = () => { if (s.open) { setS(x=>({...x, open:false})); return; } setS(x=>({...x, open:true})); load(); };
+  const d = s.d, e = (d&&d.etat)||{};
+  const col = c => c==="vert"?"#4ade80":c==="rouge"?"#f87171":c==="orange"?"#fbbf24":"#64748b";
+  const ago = ts => ts ? Math.round((Date.now()/1000-ts)/60)+" min" : "—";
+  return (
+    <div style={{background:"#0f172a",border:"1px solid #1e293b",borderRadius:8,padding:"6px 10px",marginBottom:8}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+        <span style={{fontSize:12,fontWeight:700,color:"#e2e8f0"}}>🧪 Test Analyse Actifs</span>
+        <span style={{fontSize:10,color:"#64748b"}}>paper seulement · le vert de la fiche décide · stop « Idée fausse » · sortie si rouge</span>
+        <button onClick={toggle} style={{...MT.btn("#334155","#e2e8f0"), padding:"2px 8px", fontSize:11}}>{s.open?"Masquer":"Voir l'état"}</button>
+        {s.open && <button onClick={load} disabled={s.busy} style={{...MT.btn("#334155","#e2e8f0"), padding:"2px 8px", fontSize:11}}>{s.busy?"…":"Actualiser"}</button>}
+      </div>
+      {s.open && s.err && <div style={{color:"#f87171",fontSize:11}}>{s.err}</div>}
+      {s.open && d && d.ok && <div style={{marginTop:6,fontSize:11,color:"#cbd5e1",lineHeight:1.5}}>
+        <div>{d.actif ? "🟢 Actif" : "⚪ Désactivé (TESTANA_ON = 0)"} · dernier passage il y a {ago(e.scan_ts)} (toutes les {Math.round((d.scan_sec||300)/60)} min) · {e.ouvertures||0} ouverture(s) · {e.sorties_rouge||0} sortie(s) sur rouge · {(d.ouverts||[]).length} ouvert(s)</div>
+        {e.derniere_erreur && <div style={{color:"#f87171"}}>Dernière erreur : {e.derniere_erreur}</div>}
+        {(d.ouverts||[]).map(o=><div key={o.id} style={{color:"#93c5fd"}}>#{o.id} {o.ticker} {o.sens} · {o.profil} · stop {o.stop_pct} % · « Idée fausse » {o.inval}</div>)}
+        <div style={{marginTop:4}}>{(d.symboles||[]).map(t=>{ const a=(e.actifs||{})[t]||{}; return <div key={t}><b>{t}</b> · long <b style={{color:col(a.long)}}>{a.long||"—"}</b> {a.score_long!=null?`(${a.score_long})`:""} · short <b style={{color:col(a.short)}}>{a.short||"—"}</b> {a.score_short!=null?`(${a.score_short})`:""} · <span style={{color:"#94a3b8"}}>{a.statut||"pas encore analysé"}</span></div>; })}</div>
+        <div style={{marginTop:4,color:"#64748b"}}>{d.regle}</div>
+      </div>}
+    </div>
+  );
+}
+
 function ManualTradingTab({ token, prep, onPrepDone }) {
   const [st, setSt] = useState(null);
   const [zo, setZo] = useState(null);
@@ -2047,6 +2077,7 @@ function ManualTradingTab({ token, prep, onPrepDone }) {
       {err && <div style={{...MT.card,borderColor:"#7f1d1d",color:"#fca5a5"}}>⚠️ {err}</div>}
 
       <FicheActifCard token={token}/>
+      <TestAnaEtat token={token}/>
 
       <PushPanel token={token} onPrepare={prepareFromAlert}/>
 
@@ -2364,7 +2395,7 @@ function ManualTradingTab({ token, prep, onPrepDone }) {
         </div>
         <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
           {[["trades","📜 Trades"],["jours","📅 Par jour"],["mesures","📊 Mesures après sortie"]].map(([k,l])=><button key={k} style={{...MT.seg(histView===k,"#0ea5e9"),flex:"none",padding:"6px 14px"}} onClick={()=>setHistView(k)}>{l}</button>)}
-          <select style={{...MT.input,width:"auto",marginLeft:8}} value={histOrigin} onChange={e=>setHistOrigin(e.target.value)} title="Filtrer par origine : ordres programmés par le bot, ordres manuels, Scalp"><option value="">Toutes origines</option><option value="zone">🎯 Auto zone</option><option value="manuel">✋ Manuel</option><option value="scalp">Scalp</option><option value="autre">Autres stratégies</option></select>
+          <select style={{...MT.input,width:"auto",marginLeft:8}} value={histOrigin} onChange={e=>setHistOrigin(e.target.value)} title="Filtrer par origine : ordres programmés par le bot, ordres manuels, Scalp"><option value="">Toutes origines</option><option value="zone">🎯 Auto zone</option><option value="manuel">✋ Manuel</option><option value="scalp">Scalp</option><option value="testana">🧪 Test Analyse Actifs</option><option value="autre">Autres stratégies</option></select>
           <select style={{...MT.input,width:"auto",marginLeft:8}} value={histAssets.includes(histAsset)?histAsset:""} onChange={e=>setHistAsset(e.target.value)} title="Filtrer par actif">
             <option value="">Tous les actifs</option>{histAssets.map(a=><option key={a} value={a}>{a}</option>)}
           </select>

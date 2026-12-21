@@ -2720,6 +2720,18 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.660 — « Test Analyse Actifs » : le vert de la fiche décide (paper, module indépendant)
+
+Demande du 20/12 : tester la couleur verte comme décision, sans toucher aux filtres ni aux réglages des autres modes. Nouveau fichier `test_analyse.py`.
+- **Quand** : toutes les 5 min, la fiche de 10 actifs (BTC, ETH, SOL, HYPE, LINK, AAVE, SUI, PAXG, XRP, BNB ; PAXG seulement marché ouvert) est calculée (appels espacés de 3 s). Si elle est VERTE pour un sens (et pas pour l'autre), un trade PAPER est ouvert au marché (60 $, levier 3, 4 trades Test ouverts au plus, un par actif, délai de 4 h avant de rouvrir le même actif et le même sens). **Jamais de live** : le mode est codé en dur à « paper ».
+- **Profil** (la fiche choisit) : Daily + H4 + H1 + M15 tous dans le sens → « Tendance/Swing » (durée maximale 72 h) ; vert sans le Daily aligné → « Scalp/Auto zone » (durée maximale 6 h).
+- **Sortie** : stop en prix sur le niveau « Idée fausse » de la fiche (entre 0,3 et 3 % du prix, sinon pas d'entrée) ; sortie si la fiche devient ROUGE pour ce sens (pas à l'orange) ; durée maximale du profil. Pas d'objectif.
+- **Indépendance** : les trades portent `test_ana` et l'étiquette « 🧪 Test Analyse Actifs · profil » ; `ticker_busy` les ignore, donc ils n'occupent pas l'actif pour les autres modes ; aucun filtre existant n'est modifié.
+- **Visibilité** : encadré « 🧪 Test Analyse Actifs » (Trading Manuel, sous la fiche) avec la couleur de chaque actif, la raison de l'absence d'entrée et les trades ouverts (`GET /api/testana/etat`) ; filtre d'origine « 🧪 Test Analyse Actifs » dans l'historique ; carte de test `test_analyse_actifs` (cible 40, par profil et sens) ; colonnes `fiche_*` du CSV (couleur enregistrée à l'ouverture).
+- **Réglages** : TESTANA_ON (1/0), TESTANA_NOTIONAL_USD, TESTANA_LEVERAGE, TESTANA_MAX_OPEN, TESTANA_COOLDOWN_H, TESTANA_HOLD_TREND_H, TESTANA_HOLD_SCALP_H.
+- **Limite connue** : le délai de réouverture est gardé en mémoire (il repart à zéro après un redémarrage).
+- Référence : Auto zone + Scalp du 19-20/12 : 19 trades, 0 vert (14 orange, 5 rouge), 6 gagnants, −9,79 $. Le vert est rare : prévoir plusieurs semaines pour atteindre 40 trades.
+
 ## v4.659 — Fiche : couleur suivie aussi sur le Scalp (carte séparée)
 
 - Les scalps enregistraient déjà la couleur de la fiche à l'ouverture, mais la carte `fiche_couleurs` les mélangeait aux Auto zone. Elle est maintenant limitée aux trades hors Scalp, et une nouvelle carte `fiche_couleurs_scalp` suit le Scalp seul (cible 40 ; groupes « sens · couleur » ; colonnes `fiche_*` de l'historique CSV).

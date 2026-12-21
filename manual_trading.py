@@ -36,11 +36,14 @@ import bot_engine as be
 import mtf_analysis as mtf_a
 import scalp_crypto                  # v4.421 : mode Scalp crypto (paper / live)
 import zone_orders                   # v4.517 : ordres sur zone programmes par le bot
+import test_analyse                  # v4.660 : « Test Analyse Actifs » (paper, le vert de la fiche decide)
 import swing_support as sups     # v4.381 : niveaux Swing Support (ticket prepare depuis une alerte)
 
 def origin_label(d):
     """v4.529 : origine lisible d un trade / ordre : (code, libelle). Ordre sur zone programme par le bot, ordre libre manuel, ou la strategie."""
     ss = d.get("strategy_source")
+    if d.get("test_ana"):      # v4.660
+        return "testana", "🧪 Test Analyse Actifs · " + str((d.get("test_ana") or {}).get("profil") or "")
     if d.get("zone_order"):
         return "zone", "🎯 Auto zone"
     if ss == "libre":
@@ -82,6 +85,7 @@ class ManualTrading:
         self._load()
         self.scalp = scalp_crypto.ScalpEngine(bot, self)      # v4.421
         self.zones = zone_orders.ZoneOrders(bot, self)      # v4.517
+        self.testana = test_analyse.TestAnalyse(bot, self)      # v4.660
 
     # ─────────────────────────────── outils ──────────────────────────────
     @property
@@ -120,7 +124,7 @@ class ManualTrading:
                 for sk, st in list(pool.items()):
                     if st.position and be.ticker_from_slot_key(sk) == ticker:
                         return True
-            return any(i.get("status") in ("opening", "open", "closing") and i.get("ticker") == ticker for i in list(self.items.values()))
+            return any(i.get("status") in ("opening", "open", "closing") and i.get("ticker") == ticker and not i.get("test_ana") for i in list(self.items.values()))      # v4.660 : les trades « Test Analyse Actifs » n occupent pas l actif pour les autres modes
         except Exception:
             return False
 
@@ -2209,6 +2213,10 @@ class ManualTrading:
             self.zones.on_cycle()      # v4.517
         except Exception as e:
             print(f"[ZONES] cycle ignore : {type(e).__name__}: {e}")
+        try:
+            self.testana.on_cycle()      # v4.660 : demarre (une fois) le fil « Test Analyse Actifs »
+        except Exception as e:
+            print(f"[TEST-ANA] cycle ignore : {type(e).__name__}: {e}")
         if not self.bot._is_ws_healthy():
             self.on_tick()
         if time.time() - getattr(self, "_recon_exit_ts", 0) >= 3600:
