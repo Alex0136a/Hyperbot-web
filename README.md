@@ -2720,6 +2720,15 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.661 — WebSocket : réabonnement au flux de prix avant de refaire toute la connexion
+
+Constat (journal du 20/12, v4.657) : « dernier prix il y a 11 s ; dernier message WS 1 s ; dernière transaction WS 1 s ; connexion âgée de 23 s (365 msg, traitement max 25 ms, 0 > 200 ms) ; aucune fermeture signalée ». La connexion est vivante et les transactions / bougies arrivent : seul le flux de prix (allMids) se tait, ni blocage local ni coupure franche. Le bot refaisait alors toute la connexion (~100 abonnements), ce qui enchaînait des reconnexions (connexion de 23 s déjà neuve). La cause du silence du seul flux de prix n'est pas identifiée (serveur ou SDK).
+- Nouveau : si le flux de prix est muet (≥ 10 s) alors que d'autres messages arrivent (< 5 s), le bot envoie un désabonnement puis un abonnement au flux de prix (crypto et xyz) sans refaire la connexion ni toucher aux rappels du SDK (`_ws_soft_resub`). Attente 12 s entre deux tentatives, 2 tentatives au plus ; ensuite reconnexion complète comme avant. Reconnexion complète aussi si tout se tait, si le SDK signale une fermeture, ou si le silence des prix dépasse WS_SOFT_MAX_SEC (30 s).
+- Inchangé : l'alarme et le repli sur le suivi par cycle de 10 s dès 10 s de silence des prix ; la sécurité des positions n'est pas modifiée. Pire cas : si le réabonnement ne sert à rien, la reconnexion complète arrive après environ 25 s au lieu de 10 s (les positions restent suivies par le cycle).
+- Réglages : WS_SOFT_RESUB_ON (1 = nouveau comportement, 0 = comme avant), WS_SOFT_MAX_SEC (30).
+- Diagnostic : l'alarme et le panneau Serveur séparent le flux de prix crypto et le flux xyz, et comptent les réabonnements (`reabonnements_prix`).
+- Non testé sur Hyperliquid réel (pas d'accès depuis l'environnement de développement) : testé avec un faux WebSocket (9 cas).
+
 ## v4.660 — « Test Analyse Actifs » : le vert de la fiche décide (paper, module indépendant)
 
 Demande du 20/12 : tester la couleur verte comme décision, sans toucher aux filtres ni aux réglages des autres modes. Nouveau fichier `test_analyse.py`.

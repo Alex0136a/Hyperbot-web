@@ -47,7 +47,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.660"
+BOT_VERSION = "4.661"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -7498,6 +7498,15 @@ class BotEngine:
             if not mids:
                 return
             self._last_ws_tick = time.time()
+            try:      # v4.661 : compteurs SEPARES du flux de prix crypto et du flux xyz (diagnostic : lequel se tait)
+                _px = getattr(self, "_ws_px", None)
+                if _px is None:
+                    _px = self._ws_px = {"crypto": [0, None], "xyz": [0, None]}
+                _k = "xyz" if str(next(iter(mids))).startswith("xyz:") else "crypto"
+                _px[_k][0] += 1
+                _px[_k][1] = self._last_ws_tick
+            except Exception:
+                pass
             # v3.2 : cache BRUT de tous les prix recus (pas seulement nos
             # symboles tradés) — permet a l API web d afficher un marche
             # complet (jusqu a 30 cryptos) sans avoir besoin d ouvrir une
@@ -7897,7 +7906,8 @@ class BotEngine:
                     "dernier_msg_il_y_a_s": round(now - _WS_DIAG["last_msg"], 1) if _WS_DIAG["last_msg"] else None,
                     "flux_trades_ws_vivant": self._trade_flow_ws_alive(), "dernier_trade_ws_il_y_a_s": round(now - self._ws_trades_last_any, 1) if getattr(self, "_ws_trades_last_any", None) else None,
                     "pause_rest_jusqu_a": getattr(self, "_rest_trades_pause_until", 0) or None,
-                    "reconnexions": getattr(self, "_ws_reconn_ok", 0), "echecs": getattr(self, "_ws_reconn_fail", 0),
+                    "reconnexions": getattr(self, "_ws_reconn_ok", 0), "echecs": getattr(self, "_ws_reconn_fail", 0), "reabonnements_prix": getattr(self, "_ws_soft_total", 0),
+                    "prix_crypto_n": ((getattr(self, "_ws_px", None) or {}).get("crypto") or [0, None])[0], "prix_xyz_n": ((getattr(self, "_ws_px", None) or {}).get("xyz") or [0, None])[0],
                     "evenements": [{"t": e["ts"], "kind": e["kind"], "text": e["text"]} for e in list(_WS_DIAG["events"])[-8:]]}
         except Exception:
             return {}
@@ -7917,6 +7927,44 @@ class BotEngine:
                     pass
         threading.Thread(target=_loop, name="ws-watchdog", daemon=True).start()
 
+    def _ws_soft_resub(self, now_ts):
+        """v4.661 : le flux de PRIX est muet alors que la connexion est vivante (d autres messages arrivent : transactions, bougies) -> on se REABONNE au flux de prix
+        (desabonnement puis abonnement bruts, les rappels du SDK restent en place) au lieu de refaire toute la connexion (~100 abonnements). Renvoie True si le controle
+        est traite ici (reabonnement envoye ou attente de son effet) ; False -> reconnexion complete comme avant (tout se tait, fermeture signalee, silence > WS_SOFT_MAX_SEC,
+        ou 2 reabonnements sans effet). Le suivi des positions par cycle (10 s) reste actif pendant ce temps : la securite n est pas modifiee."""
+        try:
+            if not int(float(self.cfg.get("WS_SOFT_RESUB_ON", 1))):
+                return False
+            d = _WS_DIAG
+            if d.get("closed_at") is not None:
+                return False
+            last_any, tick = d.get("last_msg"), getattr(self, "_last_ws_tick", None)
+            if not last_any or tick is None or now_ts - last_any > 5:
+                return False                       # tout se tait : reconnexion complete
+            if now_ts - tick >= float(self.cfg.get("WS_SOFT_MAX_SEC", 30)):
+                return False                       # silence trop long : reconnexion complete
+            n, last = int(getattr(self, "_ws_soft_n", 0)), float(getattr(self, "_ws_soft_ts", 0) or 0)
+            if now_ts - last < 12:
+                return True                        # un reabonnement vient d etre envoye : on attend son effet
+            if n >= 2:
+                return False                       # deux reabonnements sans effet : reconnexion complete
+            ws = getattr(getattr(self.info, "ws_manager", None), "ws", None)
+            if ws is None:
+                return False
+            import json as _json
+            for sub in ({"type": "allMids"}, {"type": "allMids", "dex": "xyz"}):
+                ws.send(_json.dumps({"method": "unsubscribe", "subscription": sub}))
+                ws.send(_json.dumps({"method": "subscribe", "subscription": sub}))
+            self._ws_soft_n, self._ws_soft_ts = n + 1, now_ts
+            self._ws_soft_total = int(getattr(self, "_ws_soft_total", 0)) + 1
+            msg = f"🔁 Flux de prix muet alors que la connexion est vivante ({self._ws_diag_resume()}) : réabonnement au flux de prix (tentative {n + 1}/2), sans refaire la connexion."
+            self.emit("log", {"msg": msg, "level": "warn"})
+            self.emit("ws_event", {"kind": "soft_resub", "message": msg})
+            return True
+        except Exception as e:
+            print(f"[WS] reabonnement doux impossible : {e}")
+            return False
+
     def _ws_diag_resume(self):
         """v4.657 : resume lisible de l etat des flux au moment de l alarme (diagnostic seul) : age du dernier prix / message / transaction, age de la connexion, temps de traitement."""
         try:
@@ -7926,6 +7974,7 @@ class BotEngine:
             d = _WS_DIAG
             n = d.get("msgs") or 0
             return ("dernier prix il y a " + _a(getattr(self, "_last_ws_tick", None)) + " ; dernier message WS " + _a(d.get("last_msg"))
+                    + " ; prix crypto " + _a(((getattr(self, "_ws_px", None) or {}).get("crypto") or [0, None])[1]) + ", prix xyz " + _a(((getattr(self, "_ws_px", None) or {}).get("xyz") or [0, None])[1])
                     + " ; derniere transaction WS " + _a(getattr(self, "_ws_trades_last_any", None))
                     + " ; connexion agee de " + _a(d.get("opened_at")) + f" ({n} msg, traitement max {d.get('max_ms', 0):.0f} ms, {d.get('slow', 0)} > 200 ms)"
                     + (" ; fermeture signalee par le SDK" if d.get("closed_at") is not None else " ; aucune fermeture signalee"))
@@ -8010,7 +8059,8 @@ class BotEngine:
             self._ws_was_healthy = healthy
         if healthy:
             self._ws_retry_n = 0
-        if not healthy:
+            self._ws_soft_n = 0
+        if not healthy and not self._ws_soft_resub(now_ts):
             _delay = min(60, 3 * (2 ** int(getattr(self, "_ws_retry_n", 0))))      # v4.645 : 3, 6, 12, 24, 48, 60 s (avant : 60 s fixes)
             if self._last_ws_reconnect_attempt is None or (now_ts - self._last_ws_reconnect_attempt) >= _delay:
                 self._last_ws_reconnect_attempt = now_ts
@@ -8031,6 +8081,7 @@ class BotEngine:
                     self.exchange = new_exchange
                     threading.Thread(target=_ws_stop_info, args=(_old_info,), daemon=True).start()      # v4.645 : ferme l ancienne connexion (elle restait ouverte)
                     self._ws_reconn_ok = getattr(self, "_ws_reconn_ok", 0) + 1
+                    self._ws_px = None; self._ws_soft_n = 0
                     self.info.subscribe({"type": "allMids"}, self._on_ws_allmids)
                     try:
                         self.info.subscribe({"type": "allMids", "dex": "xyz"}, self._on_ws_allmids_forex)

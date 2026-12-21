@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.660";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.661";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -3309,7 +3309,7 @@ Confirmer ?`
                 {row("Dernier cycle", cyc==null?"?":`il y a ${ageTxt(cyc)} (cycle ${srv.cycle_interval_s} s)`, cyc!=null&&cyc>90?"#f87171":cyc!=null&&cyc>30?"#fbbf24":"#34d399")}
                 {srv.cycle_stats && row("Durée des cycles (30 min)", `moy. ${srv.cycle_stats.avg_30min_s} s · max ${srv.cycle_stats.max_30min_s} s (étape la plus lente : ${srv.cycle_stats.slowest_step} ${srv.cycle_stats.slowest_step_s} s) · ${srv.cycle_stats.n_over_30s}/${srv.cycle_stats.n_30min} cycles > 30 s`, srv.cycle_stats.n_over_30s>0?"#fbbf24":"#34d399")}
                 {srv.ws && row("WebSocket", `${srv.ws.healthy?"OK":srv.ws.connected?"instable":"déconnecté"} · dernier prix il y a ${ageTxt(wt)} (alarme après ${srv.ws.stale_after_s} s)`, srv.ws.healthy?"#34d399":"#f87171")}
-                {srv.ws && srv.ws.diag && row("WebSocket (diagnostic)", `connexion n°${srv.ws.diag.gen} âgée de ${srv.ws.diag.age_s==null?"?":ageTxt(srv.ws.diag.age_s)} · ${srv.ws.diag.msgs} messages · traitement moy. ${srv.ws.diag.moy_ms} ms, max ${srv.ws.diag.max_ms} ms, ${srv.ws.diag.lents_200ms} > 200 ms · reconnexions ${srv.ws.diag.reconnexions} (échecs ${srv.ws.diag.echecs}) · flux transactions ${srv.ws.diag.flux_trades_ws_vivant?"vivant":"muet"}`)}
+                {srv.ws && srv.ws.diag && row("WebSocket (diagnostic)", `connexion n°${srv.ws.diag.gen} âgée de ${srv.ws.diag.age_s==null?"?":ageTxt(srv.ws.diag.age_s)} · ${srv.ws.diag.msgs} messages · traitement moy. ${srv.ws.diag.moy_ms} ms, max ${srv.ws.diag.max_ms} ms, ${srv.ws.diag.lents_200ms} > 200 ms · reconnexions ${srv.ws.diag.reconnexions} (échecs ${srv.ws.diag.echecs}) · réabonnements au flux de prix ${srv.ws.diag.reabonnements_prix||0} · messages de prix crypto ${srv.ws.diag.prix_crypto_n||0} / xyz ${srv.ws.diag.prix_xyz_n||0} · flux transactions ${srv.ws.diag.flux_trades_ws_vivant?"vivant":"muet"}`)}
                 {srv.ws && srv.ws.diag && (srv.ws.diag.evenements||[]).length>0 && <div style={{fontSize:10,color:"#94a3b8",padding:"2px 0"}}>{srv.ws.diag.evenements.map((e,i)=><div key={i}>{new Date(e.t*1000).toLocaleTimeString("fr-FR")} · {e.kind} · {e.text}</div>)}</div>}
                 {row("Base de données", srv.db_mb==null?"?":`${srv.db_mb} Mo`)}
                 {row("Disque libre", srv.disk_free_mb==null?"?":`${srv.disk_free_mb} Mo`, srv.disk_free_mb!=null&&srv.disk_free_mb<200?"#f87171":null)}
