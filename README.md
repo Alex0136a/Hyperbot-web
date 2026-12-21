@@ -2720,6 +2720,14 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.662 — WebSocket : diagnostic au niveau du socket (aucun changement de comportement)
+
+Constat du 20/12 (v4.661) : après un réabonnement au flux de prix, les prix reviennent 1 s puis se taisent à nouveau 10 s plus tard ; alarmes à 20:53:01, 20:55:01, 20:55:37, 20:56:01, 20:56:12 sur la même connexion, alors que transactions et bougies arrivent. Le réabonnement ne règle donc rien dans cet état. Il faut savoir si le SERVEUR n'envoie plus les prix ou si le SDK ne les transmet plus à notre rappel.
+- Chaque message reçu est compté PAR CANAL au niveau du socket, avant le SDK (allMids, allMids xyz, trades, candle, pong, subscriptionResponse, error) : l'alarme indique l'âge de chaque canal (« socket : allMids …, trades …, bougies … »), le panneau Serveur liste les canaux vus (`canaux_socket`).
+- Les messages d'erreur du serveur (canal `error`) et les réponses d'abonnement reçues plus de 30 s après l'ouverture de la connexion (donc celles de nos réabonnements) sont inscrits au journal (« 🔌 WebSocket : message du serveur … ») ; une même ligne n'est pas répétée avant 10 s.
+- Lecture : « socket : allMids = quelques secondes » alors que « dernier prix = 10 s » → le serveur envoie, le SDK ou notre rappel ne traite pas ; « socket : allMids = 10 s » → le serveur ne l'envoie plus.
+- Corrige au passage un `import re` manquant dans bot_engine.py (introduit pour ce diagnostic, détecté au test).
+
 ## v4.661 — WebSocket : réabonnement au flux de prix avant de refaire toute la connexion
 
 Constat (journal du 20/12, v4.657) : « dernier prix il y a 11 s ; dernier message WS 1 s ; dernière transaction WS 1 s ; connexion âgée de 23 s (365 msg, traitement max 25 ms, 0 > 200 ms) ; aucune fermeture signalée ». La connexion est vivante et les transactions / bougies arrivent : seul le flux de prix (allMids) se tait, ni blocage local ni coupure franche. Le bot refaisait alors toute la connexion (~100 abonnements), ce qui enchaînait des reconnexions (connexion de 23 s déjà neuve). La cause du silence du seul flux de prix n'est pas identifiée (serveur ou SDK).

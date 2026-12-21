@@ -20,6 +20,7 @@ NOTES :
 """
 
 import time
+import re
 import threading
 import json
 import db
@@ -47,7 +48,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.661"
+BOT_VERSION = "4.662"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -2192,7 +2193,8 @@ def format_price_hl(price, sz_decimals, is_spot=False):
 
 # v4.645 — DIAGNOSTIC WEBSOCKET : le SDK ne journalise ni la fermeture ni les erreurs de la connexion et ne se reconnecte jamais.
 # On branche ici des gestionnaires de fermeture / erreur et on chronometre le traitement de chaque message (aucun effet sur le trading).
-_WS_DIAG = {"events": deque(maxlen=60), "seq": 0, "gen": 0, "closed_at": None, "opened_at": None, "msgs": 0, "slow": 0, "max_ms": 0.0, "sum_ms": 0.0, "last_msg": None}
+_WS_CH_RE = re.compile(r'^\{"channel":"([A-Za-z0-9_]+)"')
+_WS_DIAG = {"ch": {}, "events": deque(maxlen=60), "seq": 0, "gen": 0, "closed_at": None, "opened_at": None, "msgs": 0, "slow": 0, "max_ms": 0.0, "sum_ms": 0.0, "last_msg": None}
 
 
 def _ws_diag_event(kind, text):
@@ -2210,11 +2212,29 @@ def _ws_install_diag(info):
         _WS_DIAG["closed_at"] = None
         _WS_DIAG["opened_at"] = time.time()
         _WS_DIAG["msgs"] = 0; _WS_DIAG["slow"] = 0; _WS_DIAG["max_ms"] = 0.0; _WS_DIAG["sum_ms"] = 0.0
+        _WS_DIAG["ch"] = {}
         ws = mgr.ws
         orig = mgr.on_message
 
         def on_message(_ws, message):
             t0 = time.perf_counter()
+            try:      # v4.662 : DIAGNOSTIC au niveau du socket, AVANT le SDK : le serveur envoie-t-il encore les prix (allMids) ? messages d erreur / de reponse du serveur
+                if _WS_DIAG["gen"] == gen and isinstance(message, str):
+                    _m = _WS_CH_RE.match(message[:60])
+                    _ch = _m.group(1) if _m else "?"
+                    if _ch == "allMids" and '"xyz:' in message[:200]:
+                        _ch = "allMids_xyz"
+                    _c = _WS_DIAG["ch"].setdefault(_ch, [0, None])
+                    _c[0] += 1
+                    _c[1] = time.time()
+                    if _ch == "error" or (_ch == "subscriptionResponse" and time.time() - (_WS_DIAG["opened_at"] or 0) > 30):
+                        _k = "serveur_" + _ch
+                        _last = _WS_DIAG.get("_last_" + _k)
+                        if not _last or _last[0] != message[:200] or time.time() - _last[1] > 10:
+                            _WS_DIAG["_last_" + _k] = (message[:200], time.time())
+                            _ws_diag_event(_k, f"message du serveur ({_ch}) : {message[:300]}")
+            except Exception:
+                pass
             try:
                 orig(_ws, message)
             finally:
@@ -7907,6 +7927,7 @@ class BotEngine:
                     "flux_trades_ws_vivant": self._trade_flow_ws_alive(), "dernier_trade_ws_il_y_a_s": round(now - self._ws_trades_last_any, 1) if getattr(self, "_ws_trades_last_any", None) else None,
                     "pause_rest_jusqu_a": getattr(self, "_rest_trades_pause_until", 0) or None,
                     "reconnexions": getattr(self, "_ws_reconn_ok", 0), "echecs": getattr(self, "_ws_reconn_fail", 0), "reabonnements_prix": getattr(self, "_ws_soft_total", 0),
+                    "canaux_socket": {k: {"n": v[0], "il_y_a_s": round(now - v[1], 1) if v[1] else None} for k, v in list(_WS_DIAG.get("ch", {}).items())},
                     "prix_crypto_n": ((getattr(self, "_ws_px", None) or {}).get("crypto") or [0, None])[0], "prix_xyz_n": ((getattr(self, "_ws_px", None) or {}).get("xyz") or [0, None])[0],
                     "evenements": [{"t": e["ts"], "kind": e["kind"], "text": e["text"]} for e in list(_WS_DIAG["events"])[-8:]]}
         except Exception:
@@ -7974,6 +7995,8 @@ class BotEngine:
             d = _WS_DIAG
             n = d.get("msgs") or 0
             return ("dernier prix il y a " + _a(getattr(self, "_last_ws_tick", None)) + " ; dernier message WS " + _a(d.get("last_msg"))
+                    + " ; socket : allMids " + _a((d.get("ch", {}).get("allMids") or [0, None])[1]) + ", allMids xyz " + _a((d.get("ch", {}).get("allMids_xyz") or [0, None])[1])
+                    + ", trades " + _a((d.get("ch", {}).get("trades") or [0, None])[1]) + ", bougies " + _a((d.get("ch", {}).get("candle") or [0, None])[1])
                     + " ; prix crypto " + _a(((getattr(self, "_ws_px", None) or {}).get("crypto") or [0, None])[1]) + ", prix xyz " + _a(((getattr(self, "_ws_px", None) or {}).get("xyz") or [0, None])[1])
                     + " ; derniere transaction WS " + _a(getattr(self, "_ws_trades_last_any", None))
                     + " ; connexion agee de " + _a(d.get("opened_at")) + f" ({n} msg, traitement max {d.get('max_ms', 0):.0f} ms, {d.get('slow', 0)} > 200 ms)"
