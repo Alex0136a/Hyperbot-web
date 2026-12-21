@@ -2720,6 +2720,16 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.663 — WebSocket : prix temps réel via fastAssetCtxs (allMids est déprécié)
+
+Constat du 20/12 21:04 (diagnostic v4.662) : « allMids 11 s, allMids xyz jamais, trades 0 s, bougies 0 s ; connexion âgée de 13 s (472 msg, traitement max 1 ms) ». Le serveur n'envoie que l'instantané de allMids à l'ouverture puis se tait, et n'a jamais envoyé le flux xyz (devises). La documentation officielle Hyperliquid marque `allMids` comme DÉPRÉCIÉ (« utiliser fastAssetCtxs »). Les alarmes et reconnexions étaient donc la réaction à un flux qui ne diffuse plus ; entre-temps le suivi par cycle (10 s) faisait le travail.
+- Nouveau : abonnement brut au canal `fastAssetCtxs` après chaque connexion (démarrage et reconnexion). Charge utile base64 + DEFLATE brut, lue dans le rappel du socket (le SDK 0.24.1 ne connaît pas ce canal ; ces messages ne lui sont pas transmis). Premier message = instantané, puis seulement les actifs modifiés (fusionnés, traités au plus 4 fois par seconde).
+- Les prix (`midPx`, sinon `markPx`) alimentent les mêmes traitements qu'avant : crypto → `_on_ws_allmids`, devises `xyz:` → `_on_ws_allmids_forex`. Aucun changement de règle de décision.
+- allMids reste abonné en parallèle (repli) ; le réabonnement doux (v4.661) inclut maintenant fastAssetCtxs.
+- Format inattendu ou erreur de lecture : une seule ligne d'événement `fast_format` par connexion (avec le début du message) dans le diagnostic WebSocket ; rien d'autre ne change.
+- Réglage : WS_FAST_CTX_ON (1 = nouveau canal, 0 = comme en v4.662). L'alarme ajoute « fastAssetCtxs Xs » aux canaux vus par le socket.
+- Non testé sur Hyperliquid réel (pas d'accès depuis l'environnement de développement) : testé avec des charges synthétiques base64+DEFLATE (8 cas : instantané, mises à jour partielles, enveloppe, JSON avec espaces, format invalide, abonnement, option à 0). À vérifier chez toi : l'alarme doit afficher « fastAssetCtxs 0s » et le « dernier prix » rester < 2 s ; sinon regarde l'événement `fast_format`.
+
 ## v4.662 — WebSocket : diagnostic au niveau du socket (aucun changement de comportement)
 
 Constat du 20/12 (v4.661) : après un réabonnement au flux de prix, les prix reviennent 1 s puis se taisent à nouveau 10 s plus tard ; alarmes à 20:53:01, 20:55:01, 20:55:37, 20:56:01, 20:56:12 sur la même connexion, alors que transactions et bougies arrivent. Le réabonnement ne règle donc rien dans cet état. Il faut savoir si le SERVEUR n'envoie plus les prix ou si le SDK ne les transmet plus à notre rappel.
