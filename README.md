@@ -2720,6 +2720,18 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.666 — Ordres programmés : bouton « ▶ Maintenant » (déclenchement au prix actuel)
+
+Demande du 22/12 : pouvoir déclencher un ordre programmé au prix actuel, sans attendre que le prix touche son niveau.
+- Nouveau bouton « ▶ Maintenant » à côté de « Modifier » / « Annuler » dans le tableau « Ordres programmés ». Une confirmation affiche l'ordre, le prix actuel et, pour un ordre RÉEL, un avertissement explicite (un vrai trade sera ouvert sur Hyperliquid) ; en paper : « aucun argent réel ».
+- Nouveau point d'accès `POST /api/manual/orders/{id}/fire` → `ManualTrading.fire_now`. Fonctionne pour tous les types : prix ≥ / ≤, heure, rebond / repli confirmé, ordre sur zone.
+- SEUL le déclencheur (niveau, heure, rebond) est court-circuité. L'ouverture suit exactement le chemin habituel (numéro de trade, stop, objectif, taille, levier de l'ordre).
+- Les conditions de validité sont vérifiées AVANT : opportunité encore valable (stratégies du bot), zone encore valide (ordre sur zone), conditions de tendance de l'ordre. Si l'une manque : message d'erreur et l'ordre RESTE programmé (rien n'est annulé, contrairement au déclenchement automatique). Refus aussi si le prix est indisponible, si l'ordre n'existe plus ou s'il est déjà en cours de déclenchement (double clic).
+- Aucun réglage, aucune règle automatique modifiée : l'action n'a lieu que sur ton clic.
+- Test avec un faux gestionnaire d'ordres (10 cas : paper, ordre inconnu, déjà ouvert, prix indisponible, opportunité non valable, zone cassée, tendance non remplie / remplie, rebond live, double clic) ; non testé avec Hyperliquid réel.
+
+Fichiers : `manual_trading.py`, `api.py`, `index_src.html` / `index.html` (UI 4.666), `bot_engine.py` (BOT_VERSION 4.666), `README.md`.
+
 ## v4.665 — Fiche : cassure de structure (la structure ne reste plus « neutre » pendant une cassure)
 
 Constat du 22/12 17:38 (fiche BTC 47 676, capture 47 703 : +6,4 %) : H1 et M15 lus « neutre », verdict « Pas de tendance nette », alors que le prix avait cassé le dernier sommet de +3 à 4 %, au-dessus des nuages (H1 +3,5 %, M15 +4,9 %), Ichimoku haussier, RSI 69 / 87. Cause : la structure est lue sur les pivots ZigZag CONFIRMÉS (recul de 2 ATR) ; pendant la cassure, le dernier sommet confirmé reste l'ancien.

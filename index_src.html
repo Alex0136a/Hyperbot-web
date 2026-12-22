@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.665";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.666";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1985,6 +1985,10 @@ function ManualTradingTab({ token, prep, onPrepDone }) {
     setBusy(false);
   };
 
+  const fireNow = async (o) => {
+    const px = o.current_price!=null ? fmtP(o.current_price) : "prix actuel";
+    if (!window.confirm(`Déclencher MAINTENANT l'ordre #${o.id} ${String(o.direction).toUpperCase()} ${o.ticker} au prix actuel (${px}) ?\n\nLe niveau / l'heure / le rebond prévu est ignoré.`+(o.mode==="live"?"\n\n⚠️ ORDRE RÉEL : un vrai trade sera ouvert sur Hyperliquid.":"\n\nMode paper (aucun argent réel)."))) return;
+    try { await apiCall(`/api/manual/orders/${o.id}/fire`,"POST",{},token); load(); } catch(e) { alert(e.message); } };
   const cancelOrder = async (id) => { if (!window.confirm("Annuler cet ordre programmé ?")) return;
     try { await apiCall(`/api/manual/orders/${id}`,"DELETE",null,token); load(); } catch(e) { alert(e.message); } };
   const closePos = async (p) => {
@@ -2291,7 +2295,7 @@ function ManualTradingTab({ token, prep, onPrepDone }) {
               <td style={MT.td}>{fmtP(o.current_price)}</td>
               <td style={{...MT.td,color:o.opportunity_valid?"#22c55e":"#fbbf24"}}>{o.strategy_source==="libre"?(o.strategy_label||"ordre libre"):(o.strategy_source==="swing_support"?"Swing Support":(o.strategy_source==="scalp_crypto"?"Scalp":(o.opportunity_valid?"valable":"non confirmée")))}</td>
               <td style={MT.td}>{fmtTime(o.expires_at)}</td>
-              <td style={MT.td}><button style={MT.btn("#1e2d4a","#93c5fd")} onClick={()=>openSchedEdit(o)}>Modifier</button> <button style={MT.btn("#1e2d4a","#fca5a5")} onClick={()=>cancelOrder(o.id)}>Annuler</button></td>
+              <td style={MT.td}><button style={MT.btn("#14532d","#bbf7d0")} title="Déclenche l'ordre au prix actuel, sans attendre son niveau" onClick={()=>fireNow(o)}>▶ Maintenant</button> <button style={MT.btn("#1e2d4a","#93c5fd")} onClick={()=>openSchedEdit(o)}>Modifier</button> <button style={MT.btn("#1e2d4a","#fca5a5")} onClick={()=>cancelOrder(o.id)}>Annuler</button></td>
             </tr>
             {schedId===o.id && <tr><td colSpan={10} style={{...MT.td,background:"#0b1222"}}>
               <div>{presetBar(sched.preset, k=>applyPresetSched(o,k))}</div>

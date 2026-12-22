@@ -4541,6 +4541,12 @@ def manual_submit(body: ManualOrderBody, email: str = Depends(require_user)):
     return item
 
 
+@app.post("/api/manual/orders/{item_id}/fire")
+def manual_fire_now(item_id: int, email: str = Depends(require_user)):
+    """v4.666 : declenche un ordre programme MAINTENANT au prix actuel (action volontaire ; un ordre « reel » ouvre un vrai trade)."""
+    return _manual_call(bot.manual.fire_now, item_id)
+
+
 @app.delete("/api/manual/orders/{item_id}")
 def manual_cancel(item_id: int, email: str = Depends(require_user)):
     return _manual_call(bot.manual.cancel, item_id)

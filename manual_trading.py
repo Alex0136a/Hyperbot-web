@@ -2183,6 +2183,44 @@ class ManualTrading:
             self._finish_order(item, "cancelled", "annule par l utilisateur")
             return {"ok": True}
 
+    def fire_now(self, item_id):
+        """v4.666 : DECLENCHER UN ORDRE PROGRAMME MAINTENANT, au prix du moment, sans attendre son niveau / son heure / son rebond. Action volontaire de l utilisateur.
+        Seul le DECLENCHEUR est court-circuite. Les conditions de validite (opportunite encore valable, zone encore valide, conditions de tendance de l ordre) sont
+        verifiees ici : si l une manque, l ordre est REFUSE avec la raison et reste programme (rien n est annule). Retourne {"ok": True} ; l ouverture suit dans un thread."""
+        with self.lock:
+            item = self.items.get(item_id)
+            if not item or item.get("status") != "scheduled":
+                raise ManualError("Ordre programme introuvable (deja execute, annule ou expire ?).")
+            if item_id in self._fire_busy:
+                raise ManualError("Cet ordre est deja en cours de declenchement.")
+            if self.price(item["ticker"], item["market"]) is None:
+                raise ManualError("Prix actuel indisponible : declenchement impossible pour l instant.")
+            self._fire_busy.add(item_id)
+        try:
+            if (item.get("require_valid", True) and item.get("strategy_source") not in FREE_LIKE
+                    and not self.get_opportunity(item["strategy_source"], item["ticker"], item["direction"])):
+                raise ManualError("L opportunite de cette strategie n est plus valable : ordre non declenche (il reste programme).")
+            if item.get("zone_order"):
+                _ok, _why = self.zones.still_valid(item)
+                if not _ok:
+                    raise ManualError(f"Ordre sur zone non valable : {_why} (il reste programme).")
+            if item.get("trend_entry"):
+                try:
+                    self._check_trend_entry(item["ticker"], item["trend_entry"])
+                except ManualError as e:
+                    raise ManualError(f"Condition de tendance non remplie : {e} (l ordre reste programme).")
+            if item.get("trend_exit"):
+                try:
+                    self._check_trend_exit_not_immediate(item["ticker"], item["direction"], item["trend_exit"])
+                except ManualError as e:
+                    raise ManualError(f"{e} (l ordre reste programme).")
+        except Exception:
+            self._fire_busy.discard(item_id)
+            raise
+        self._log(f"Ordre programme #{item['id']} {item['ticker']} : declenche MANUELLEMENT au prix actuel ({self._trigger_text(item)} court-circuite) — ouverture", "signal")
+        threading.Thread(target=self._fire, args=(item, True), daemon=True).start()
+        return {"ok": True}
+
     def _finish_order(self, item, status, why):
         item["status"], item["reason"] = status, why
         item["closed_at"] = time.time()
@@ -2307,17 +2345,18 @@ class ManualTrading:
     def _lbl(i):
         return f"#{i}" if i >= 0 else f"P{-i}"
 
-    def _fire(self, item):
+    def _fire(self, item, checked=False):
         """v4.343 — declenchement : controle de tendance H4 (si demande) puis ouverture. Execute dans un
-        thread : la lecture des bougies peut prendre une seconde, ce qui ne doit pas bloquer les prix."""
+        thread : la lecture des bougies peut prendre une seconde, ce qui ne doit pas bloquer les prix.
+        v4.666 : checked=True = declenchement manuel, conditions deja verifiees par fire_now."""
         try:
-            if item.get("trend_entry"):
+            if item.get("trend_entry") and not checked:
                 try:
                     self._check_trend_entry(item["ticker"], item["trend_entry"])
                 except ManualError as e:
                     self._finish_order(item, "cancelled", f"declenche mais condition de tendance non remplie : {e}")
                     return
-            if item.get("trend_exit"):
+            if item.get("trend_exit") and not checked:
                 try:
                     self._check_trend_exit_not_immediate(item["ticker"], item["direction"], item["trend_exit"])
                 except ManualError as e:
