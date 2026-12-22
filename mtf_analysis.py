@@ -718,12 +718,20 @@ def zigzag_features(candles, price=None, dev_atr=2.0):
         prev = abs(piv[-1][1] - piv[-2][1]) / piv[-2][1] * 100 if len(piv) >= 2 else None
         hs_l = [p for _, p, t in piv if t == "H"][-2:]
         ls_l = [p for _, p, t in piv if t == "L"][-2:]
+        # v4.665 : CASSURE DE STRUCTURE (lecture de la fiche seulement ; hs / ls ci-dessous ne changent pas). Le segment en cours n est jamais un pivot confirme : pendant une
+        # cassure, le dernier sommet (ou creux) confirme reste l ancien. bos = 1 si le segment haussier en cours a depasse le dernier sommet confirme ET que le prix est
+        # encore au moins 1 ATR au-dessus ; bos = -1 symetrique avec le dernier creux ; 0 sinon (y compris une cassure deja reperdue).
+        bos, bos_lvl = 0, None
+        if d == 1 and hs_l and ext > hs_l[-1] and px - hs_l[-1] >= a:      # marge : le prix doit rester au moins 1 ATR au-dessus du niveau (cassure reperdue a 6 h : 20 % sans marge, 10 % avec)
+            bos, bos_lvl = 1, hs_l[-1]
+        elif d == -1 and ls_l and ext < ls_l[-1] and ls_l[-1] - px >= a:
+            bos, bos_lvl = -1, ls_l[-1]
         r = lambda v, k=3: (round(v, k) if v is not None else None)
         pt = cs[last_i].get("t")
         return {"pp": last_p, "pt": (int(pt) if pt is not None else None), "n": len(piv), "last": last_t, "dist_pct": r((px - last_p) / px * 100), "age": n - 1 - last_i, "leg": d,
                 "leg_pct": r((ext - last_p) / last_p * 100), "retr_pct": r(retr, 0), "prev_pct": r(prev),
                 "hs": (("hh" if hs_l[1] > hs_l[0] else "lh") if len(hs_l) == 2 else None),
-                "ls": (("hl" if ls_l[1] > ls_l[0] else "ll") if len(ls_l) == 2 else None)}
+                "ls": (("hl" if ls_l[1] > ls_l[0] else "ll") if len(ls_l) == 2 else None), "bos": bos, "bos_niveau": bos_lvl}
     except Exception:
         return None
 

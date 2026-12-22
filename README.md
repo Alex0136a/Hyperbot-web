@@ -2720,6 +2720,27 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.665 — Fiche : cassure de structure (la structure ne reste plus « neutre » pendant une cassure)
+
+Constat du 22/12 17:38 (fiche BTC 47 676, capture 47 703 : +6,4 %) : H1 et M15 lus « neutre », verdict « Pas de tendance nette », alors que le prix avait cassé le dernier sommet de +3 à 4 %, au-dessus des nuages (H1 +3,5 %, M15 +4,9 %), Ichimoku haussier, RSI 69 / 87. Cause : la structure est lue sur les pivots ZigZag CONFIRMÉS (recul de 2 ATR) ; pendant la cassure, le dernier sommet confirmé reste l'ancien.
+- `mtf_analysis.zigzag_features` renvoie en plus `bos` (1 / −1 / 0) et `bos_niveau` : le segment en cours a dépassé le dernier sommet (creux) confirmé et le prix reste à ≥ 1 ATR au-delà. `hs`, `ls` et le reste sont INCHANGÉS : zone_orders, scalp_crypto et le suivi ZigZag du bot ne bougent pas.
+- Fiche : structure neutre + cassure haussière (baissière) → lue haussière (baissière) ; structure opposée + cassure → lue neutre. La carte affiche « cassure haussière du niveau X (structure confirmée « neutre » → lue « haussiere ») » ; CSV : colonne `cassure_structure` ajoutée EN FIN de ligne.
+- Rejeu de la fiche du 22/12 : H1 lu haussier = long +4,0 / short −7,0 (avant : +2,0 / −5,0) ; H1 + M15 = long +5,0 / short −8,0. Couleurs inchangées (long orange : résistance H4 à 1 ATR, Daily sous son nuage, RSI M15 87).
+- Mesure sur 60 jours de bougies H1 (12 actifs, 15 336 lectures) : la marge de 1 ATR ramène les cassures reperdues à 6 h de 20 % à 10 % ; la lecture change sur ≈ 8 à 12 % des barres. ATTENTION : ces 60 jours sont une baisse (BTC −45 %) : les cassures baissières sont suivies de +0,3 % à 6 h, les cassures haussières de −0,2 % (≈ nul). C'est une correction de LECTURE (cohérence avec le graphique), pas un signal prédictif.
+- Banc de contrôle : 21 fiches (dont fiche_BTC_202612222136), 0 problème ; test synthétique (structure baissière puis cassure franche → lue neutre).
+
+Fichiers : `mtf_analysis.py`, `api.py`, `index_src.html` / `index.html` (UI 4.665), `bot_engine.py` (BOT_VERSION 4.665), `README.md`.
+
+## v4.664 — Fiche : ligne « avantage » quand long et short ont la même étiquette (AFFICHAGE SEUL)
+
+Demande du 22/12 (fiche BTC) : « Long et Short, même conclusion : n'y a-t-il rien pour basculer d'un côté ? ». Les deux sens affichaient « signaux partagés : penche défavorable » alors que leurs scores étaient −2 (long) et −1 (short) : l'écart était invisible.
+- Nouvelle ligne sous les deux cartes : « ⚖️ Léger avantage short : −1,0 contre −2,0 (1,0 pt) ; les deux restent orange. » Seuils : écart < 1 point = « Équilibré » ; 1 à 3 = « Léger avantage » ; ≥ 3 = « Avantage net ». Rien n'est affiché si les couleurs diffèrent, si les données sont incomplètes ou si un score manque.
+- Champ `avantage` de la fiche et ligne `avantage` du CSV. AUCUNE couleur ni aucun score modifié ; le bot n'en tient aucun compte. Entrée ajoutée à l'historique des corrections de la fiche.
+- Banc de contrôle : 20 fiches rejouées (dont fiche_BTC_202612221548), 0 problème ; 7 cas testés sur la fonction (écart < 1, léger, net, couleurs différentes, gris, score manquant).
+- Rejeu de la fiche BTC du 22/12 (un changement à la fois) : un seul changement fait passer un sens au rouge (H4 ou H1 baissier, ou H1 au-dessus du nuage…), mais le vert exige que le Daily, le H4, le H1 et le M15 s'alignent (cassure baissière combinée + H4 et Daily baissiers : short vert +11). Niveaux de la fiche : clôture H1 sous 45199 (déclencheur short) ou au-dessus de 46066 (déclencheur long).
+
+Fichiers : `api.py`, `index_src.html` / `index.html` (UI 4.664), `bot_engine.py` (BOT_VERSION 4.664).
+
 ## v4.663 — WebSocket : prix temps réel via fastAssetCtxs (allMids est déprécié)
 
 Constat du 20/12 21:04 (diagnostic v4.662) : « allMids 11 s, allMids xyz jamais, trades 0 s, bougies 0 s ; connexion âgée de 13 s (472 msg, traitement max 1 ms) ». Le serveur n'envoie que l'instantané de allMids à l'ouverture puis se tait, et n'a jamais envoyé le flux xyz (devises). La documentation officielle Hyperliquid marque `allMids` comme DÉPRÉCIÉ (« utiliser fastAssetCtxs »). Les alarmes et reconnexions étaient donc la réaction à un flux qui ne diffuse plus ; entre-temps le suivi par cycle (10 s) faisait le travail.

@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.663";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.665";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1728,13 +1728,13 @@ function FicheActifCard({ token }) {      // v4.652 : fiche actif (lecture seule
   const dl = () => {
     const d = f.data; if (!d) return;
     const fx = v => (v===null||v===undefined) ? "" : String(v).replace(/;/g,",").replace(".",",");
-    const head = ["actif","prix","date","verdict","conclusion_long","score_long","conclusion_short","score_short","var_24h_pct","var_7j_pct","flux","cadre","tendance_structure","structure_sommets","structure_creux","segment_en_cours","tendance_fond_ema","base_fond","bougies","support_bas","support_haut","support_dist_pct","support_contacts","resistance_bas","resistance_haut","resistance_dist_pct","resistance_contacts","nuage_position","nuage_dist_pct","nuage_epaisseur_pct","nuage_couleur","nuage_futur","tenkan_vs_kijun_pct","prix_vs_kijun_pct","chikou_pct","lecture_ichimoku","rsi","atr_pct","ema_rapide","ema_lente"];
+    const head = ["actif","prix","date","verdict","conclusion_long","score_long","conclusion_short","score_short","var_24h_pct","var_7j_pct","flux","cadre","tendance_structure","structure_sommets","structure_creux","segment_en_cours","tendance_fond_ema","base_fond","bougies","support_bas","support_haut","support_dist_pct","support_contacts","resistance_bas","resistance_haut","resistance_dist_pct","resistance_contacts","nuage_position","nuage_dist_pct","nuage_epaisseur_pct","nuage_couleur","nuage_futur","tenkan_vs_kijun_pct","prix_vs_kijun_pct","chikou_pct","lecture_ichimoku","rsi","atr_pct","ema_rapide","ema_lente","cassure_structure"];
     const c = d.conclusion||{}, v = d.variation||{};
     const rows = ["d1","h4","h1","m15"].map(k=>{ const x=(d.tfs||{})[k]||{}, n=x.nuage||{}, s=x.support||{}, r=x.resistance||{};
-      return [d.ticker,d.prix,new Date(d.ts).toLocaleString("fr-FR"),d.verdict,(c.long||{}).libelle,(c.long||{}).score,(c.short||{}).libelle,(c.short||{}).score,v.h24_pct,v.j7_pct,d.flux,x.label,x.tendance,(x.structure||{}).sommets,(x.structure||{}).creux,(x.structure||{}).segment,x.tendance_fond,x.tendance_base,x.bougies,s.bas,s.haut,s.dist_pct,s.contacts,r.bas,r.haut,r.dist_pct,r.contacts,n.position,n.dist_pct,n.epaisseur_pct,n.couleur,n.futur,n.tenkan_vs_kijun_pct,n.prix_vs_kijun_pct,n.chikou_pct,n.lecture,x.rsi,x.atr_pct,x.ema_rapide,x.ema_lente].map(fx).join(";"); });
+      return [d.ticker,d.prix,new Date(d.ts).toLocaleString("fr-FR"),d.verdict,(c.long||{}).libelle,(c.long||{}).score,(c.short||{}).libelle,(c.short||{}).score,v.h24_pct,v.j7_pct,d.flux,x.label,x.tendance,(x.structure||{}).sommets,(x.structure||{}).creux,(x.structure||{}).segment,x.tendance_fond,x.tendance_base,x.bougies,s.bas,s.haut,s.dist_pct,s.contacts,r.bas,r.haut,r.dist_pct,r.contacts,n.position,n.dist_pct,n.epaisseur_pct,n.couleur,n.futur,n.tenkan_vs_kijun_pct,n.prix_vs_kijun_pct,n.chikou_pct,n.lecture,x.rsi,x.atr_pct,x.ema_rapide,x.ema_lente,(x.structure||{}).cassure?((x.structure.cassure.sens)+" de "+x.structure.cassure.niveau+" (avant : "+x.structure.cassure.avant+")"):""].map(fx).join(";"); });
     const reasons = ["long","short"].flatMap(s=>((c[s]||{}).raisons||[]).map(t=>[d.ticker,"raison_"+s,t.replace(/;/g,",")].join(";")));
     const ents = ["long","short"].flatMap(s=>[...((c[s]||{}).entrees||[]).map(t=>[d.ticker,"entree_"+s,t.replace(/;/g,",")].join(";")), ...((c[s]||{}).aucun_trade_avant||[]).map(t=>[d.ticker,"aucun_trade_avant_"+s,t.replace(/;/g,",")].join(";"))]);
-    const blob = new Blob(["\uFEFF" + [head.join(";"), ...rows, "", "actif;type;texte", ...reasons, ...ents, ...(d.marche_ferme?[[d.ticker,"marche_ferme",d.marche_ferme.replace(/;/g,",")]]:[]),...Object.entries(d.erreurs||{}).map(([k,v])=>[d.ticker,"erreur_"+k,String(v).replace(/;/g,",")].join(";")), d.ticker+";avertissement;"+(d.avertissement||"").replace(/;/g,",")].join("\r\n")], {type:"text/csv;charset=utf-8;"});
+    const blob = new Blob(["\uFEFF" + [head.join(";"), ...rows, "", "actif;type;texte", ...reasons, ...ents, ...(d.marche_ferme?[[d.ticker,"marche_ferme",d.marche_ferme.replace(/;/g,",")]]:[]),...(d.avantage?[[d.ticker,"avantage",d.avantage.replace(/;/g,",")]]:[]),...Object.entries(d.erreurs||{}).map(([k,v])=>[d.ticker,"erreur_"+k,String(v).replace(/;/g,",")].join(";")), d.ticker+";avertissement;"+(d.avertissement||"").replace(/;/g,",")].join("\r\n")], {type:"text/csv;charset=utf-8;"});
     const u = URL.createObjectURL(blob), a = document.createElement("a");
     a.href = u; a.download = `fiche_${d.ticker.replace(":","_")}_${new Date().toISOString().slice(0,16).replace(/[-:T]/g,"")}.csv`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u);
   };
@@ -1783,13 +1783,14 @@ function FicheActifCard({ token }) {      // v4.652 : fiche actif (lecture seule
               {(c.aucun_trade_avant||[]).map((t,i)=><div key={"a"+i} style={{color:"#fde68a"}}>⏳ {t}</div>)}
             </div>; })}
         </div>
+        {d.avantage && <div style={{marginTop:6,color:"#7dd3fc",fontWeight:600}}>⚖️ {d.avantage}</div>}
         <div style={{marginTop:6,color:"#fbbf24",fontWeight:700}}>{d.verdict}</div>
         {d.profil && <div style={{color:"#64748b",fontSize:10}}>Profil {d.ticker} : {(d.profil_specifique||[]).length ? "surcharge(s) " + d.profil_specifique.join(", ") : "réglages par défaut"} · ATR M15 minimum {d.profil.m15_atr_min_pct} % · zones ≤ {d.profil.zone_max_width_atr} ATR</div>}
         {d.erreurs && <div style={{color:"#f87171",fontSize:10}}>Erreurs de récupération : {Object.entries(d.erreurs).map(([k,v])=>`${k} (${v})`).join(" · ")}</div>}
         {["d1","h4","h1","m15"].map(k=>{ const x=(d.tfs||{})[k]; if(!x) return null; const n=x.nuage||{};
           return <div key={k} style={{marginTop:8,padding:"6px 8px",border:"1px solid #1e293b",borderRadius:8}}>
             <div style={{fontWeight:700,color:"#e2e8f0"}}>{x.label} — <span style={{color:col(x.tendance)}}>{x.tendance==="haussiere"?"HAUSSIÈRE":x.tendance==="baissiere"?"BAISSIÈRE":x.tendance==="neutre"?"neutre":"inconnue"}</span><span style={{color:"#64748b",fontWeight:400}}> (structure du prix, {x.bougies} bougies)</span></div>
-            {x.structure && <div style={{color:"#94a3b8"}}>Sommets {x.structure.sommets||"?"} · creux {x.structure.creux||"?"} · segment en cours {x.structure.segment} · dernier pivot : {x.structure.dernier_pivot_type} {x.structure.dernier_pivot}</div>}
+            {x.structure && <div style={{color:"#94a3b8"}}>Sommets {x.structure.sommets||"?"} · creux {x.structure.creux||"?"} · segment en cours {x.structure.segment} · dernier pivot : {x.structure.dernier_pivot_type} {x.structure.dernier_pivot}{x.structure.cassure && <span style={{color:"#7dd3fc"}}> · cassure {x.structure.cassure.sens} du niveau {x.structure.cassure.niveau} (structure confirmée « {x.structure.cassure.avant} » → lue « {x.tendance} »)</span>}</div>}
             {x.tendance_fond && <div style={{color:"#64748b"}}>Fond lent ({x.tendance_base||"EMA"}) : {x.tendance_fond==="haussiere"?"haussier":x.tendance_fond==="baissiere"?"baissier":x.tendance_fond}, à titre d'information</div>}
             {x.zone_prix && <div style={{color:"#fbbf24"}}>Prix DANS une zone clé : {x.zone_prix.bas}–{x.zone_prix.haut} ({x.zone_prix.contacts} contact{x.zone_prix.contacts>1?"s":""})</div>}
             {x.erreur ? <div style={{color:"#f87171"}}>{x.erreur}</div> : <div>

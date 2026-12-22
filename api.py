@@ -3706,6 +3706,10 @@ def _fiche_profil(ticker):
 
 # v4.654 : HISTORIQUE des corrections de la fiche, par actif (l actif dont la fiche a revele le defaut ; « tous » = regle generale).
 _FICHE_HISTORIQUE = [
+    {"date": "22/12 17:38", "actif": "BTC", "version": "4.665", "probleme": "H1 et M15 lus « neutre » (verdict « Pas de tendance nette ») alors que le prix venait de casser le dernier sommet de +3 à 4 % (capture : 45 300 → 47 700), au-dessus des nuages, RSI 69 / 87 : la structure ne lit que les pivots CONFIRMÉS (recul de 2 ATR), donc le sommet franchi restait « plus bas ».",
+     "correction": "Cassure de structure : si le segment en cours a dépassé le dernier sommet (creux) confirmé et que le prix reste à plus de 1 ATR au-delà, la structure neutre est lue haussière (baissière) ; une structure opposée devient neutre. Mention « cassure » dans la carte et colonne `cassure_structure` du CSV. Le ZigZag lu par le bot (hs / ls) est inchangé."},
+    {"date": "22/12 11:50", "actif": "BTC", "version": "4.664", "probleme": "Long et Short portaient la même étiquette (« signaux partagés : penche défavorable ») alors que leurs scores différaient (−2 contre −1) : l'écart était invisible.",
+     "correction": "Ligne « Léger avantage short (−1,0 contre −2,0) » quand les deux sens ont la même couleur (« Équilibré » si l'écart est < 1 point, « avantage net » à partir de 3 points). Affichage seul : aucune couleur ni score modifié ; ligne `avantage` dans le CSV."},
     {"date": "18/12 22:49", "actif": "BTC", "version": "4.652", "probleme": "Tendance EMA50 / EMA200 trop lente : Long « fortement déconseillé » juste après un rebond de +5,7 %, « aucun trade avant : Daily haussier » irréaliste.",
      "correction": "Tendance lue sur la structure du prix (sommets / creux ZigZag), fond EMA gardé à titre d'information ; Daily limité à 120 bougies, rien au-delà du Daily ; « Aucun trade avant » réécrit."},
     {"date": "19/12 03:08", "actif": "BTC", "version": "4.652", "probleme": "Support et résistance H1 = même zone (1 contact) avec le prix dedans ; entrée proposée dans les deux sens.",
@@ -3768,6 +3772,16 @@ def _fiche_tf(cs, price, label, prof=None):
             st = "neutre"
         out["structure"] = {"sommets": {"hh": "plus hauts", "lh": "plus bas"}.get(hs), "creux": {"hl": "plus hauts", "ll": "plus bas"}.get(ls),
                             "segment": "haussier" if zz.get("leg") == 1 else "baissier", "dernier_pivot": zz.get("pp"), "dernier_pivot_type": "sommet" if zz.get("last") == "H" else "creux"}
+    # v4.665 : cassure de structure en cours (fiche seulement) : structure neutre + sommet confirme depasse -> haussiere ; structure opposee + niveau depasse -> neutre (symetrique)
+    bos = (zz or {}).get("bos") or 0
+    if zz and bos and st in ("neutre", "haussiere", "baissiere"):
+        st_av = st
+        if bos == 1 and st != "haussiere":
+            st = "haussiere" if st == "neutre" else "neutre"
+        elif bos == -1 and st != "baissiere":
+            st = "baissiere" if st == "neutre" else "neutre"
+        if st != st_av:
+            out["structure"]["cassure"] = {"sens": "haussière" if bos == 1 else "baissière", "niveau": zz.get("bos_niveau"), "avant": st_av}
     out["tendance"] = st if st != "inconnue" else tr
     out["ema_rapide"], out["ema_lente"] = (round(ef, 6) if ef else None), (round(es, 6) if es else None)
     a = _mtf.atr(cs[-60:]) or 0
@@ -4057,6 +4071,25 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
     return ent, avant
 
 
+def _fiche_avantage(concl):
+    """v4.664 : AFFICHAGE SEUL. Quand LONG et SHORT ont la meme couleur (donc la meme etiquette), dit lequel des deux a le meilleur score et de combien
+    (l'etiquette seule cache l'ecart). Aucune couleur ni aucun score modifie ; le bot n'en tient aucun compte. None si les couleurs different ou si un score manque."""
+    try:
+        cl, cs = concl["long"], concl["short"]
+        if cl.get("couleur") != cs.get("couleur") or cl.get("couleur") == "gris" or cl.get("score") is None or cs.get("score") is None:
+            return None
+        sl, ss = float(cl["score"]), float(cs["score"])
+        f = lambda x: f"{x:+.1f}".replace(".", ",").replace("-", "\u2212")
+        d = ss - sl
+        if abs(d) < 1:
+            return f"Équilibré : long {f(sl)} contre short {f(ss)} (écart < 1 point)."
+        cote = "short" if d > 0 else "long"
+        pl = {"orange": "orange", "rouge": "rouges", "vert": "verts"}.get(cl["couleur"], cl["couleur"])
+        return f"{'Léger avantage' if abs(d) < 3 else 'Avantage net'} {cote} : {f(max(sl, ss))} contre {f(min(sl, ss))} ({f(abs(d))[1:]} pt) ; les deux restent {pl}. Écart d'alignement des signaux, pas une probabilité de gain."
+    except Exception:
+        return None
+
+
 def _fiche_marche_ferme(t):
     """v4.656 : True si l actif suit un marche Forex / Or (PAXG, devises xyz) et que ce marche est ferme (week-end, nuit).
     Meme regle que le bot (be.is_forex_open). Affichage seul : aucune couleur ni score modifie."""
@@ -4222,6 +4255,7 @@ def actif_fiche(ticker: str, email: str = Depends(require_user)):
     res = {"ticker": t, "prix": px, "variation": var, "flux": flux, "tfs": tfs, "verdict": verdict, "conclusion": concl,
            "profil": {k: v for k, v in _fiche_profil(t).items() if not k.startswith("_")}, "profil_specifique": _fiche_profil(t)["_specifique"],
            "ichimoku_resume": {k: {1: "au-dessus", 0: "dans", -1: "sous"}.get(v) for k, v in ich.items()},
+           "avantage": None if manq else _fiche_avantage(concl),      # v4.664 : affichage seul
            "marche_ferme": ("Marché Forex / Or FERMÉ (week-end ou nuit) : PAXG continue de s'échanger sur Hyperliquid mais sur un carnet fin et sans l'or de référence. "
                             "Volatilité (ATR), structure, zones et flux peu fiables ; risque de saut (gap) à la réouverture du marché.") if _fiche_marche_ferme(t) else None,
            "erreurs": errors or None, "ts": now_ms, "version": be.BOT_VERSION,
