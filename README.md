@@ -2720,6 +2720,23 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.669 — Fiche : repli profond / rebond profond lu « neutre » sur H1 et M15 (étape 1)
+
+**Demande (23/12 00:12 et 00:17)** : la fiche BTC de 00:06 lisait H1 « haussière » alors que le graphique montrait un repli de −5 à −6 % depuis 49 593 (sommets et creux de plus en plus bas) ; le bot ouvre des longs qui perdent et, lu correctement, H1 / M15 les aurait évités. Constat dans le CSV : `segment_en_cours = baissier` était enregistré mais n'entrait pas dans la conclusion (« Blocage : H4 ET H1 contre le sens » sur le short).
+
+**Cause** : la structure confirmée (pivots ZigZag à 2 ATR) ne compte pas le segment en cours. Après un sommet confirmé, le repli peut avoir effacé la moitié de la hausse sans qu'aucun creux ne soit confirmé (même défaut, en sens inverse, que la cassure du 22/12 corrigée en v4.665).
+
+**Correction (fiche seulement, `_fiche_tf`)** : sur H1 et M15, si le segment en cours va CONTRE la structure confirmée et a déjà repris au moins **50 %** du dernier segment confirmé (`_FICHE_REPLI_FRAC`, seuil fixé d'avance), la structure est lue « neutre » (ni favorable ni contraire). Symétrique pour un rebond profond dans une structure baissière. Détail affiché dans la ligne de structure (« repli profond en cours : segment baissier (−5,8 % depuis le pivot 49 593, soit 52 % du dernier segment confirmé) … ») et colonne CSV `repli_structure` ajoutée EN DERNIER. Daily et H4 inchangés. `mtf_analysis.py` inchangé : zone_orders, scalp_crypto et `zigzag_obs` (Auto zone) ne sont pas touchés ; seul ce qui suit la fiche change (Scalp « couleur », Test Analyse Actifs, affichage).
+
+**Effet sur la fiche BTC de 00:06** : long +5,5 → +2,5 (orange), short −8,5 → −5,5 (rouge, le blocage « H4 ET H1 contre le sens » disparaît).
+
+**Tests** : banc de régression 22 fiches (dont BTC 23/12 00:06) : 0 problème ; 6 contrôles sur `_fiche_tf` (H1 bascule à 52 %, pas de bascule à 49 %, H4 et Daily inchangés, miroir symétrique).
+
+**Mesure** (60 jours de bougies H1, 12 actifs, 15 300 barres ; exploratoire : un seul régime baissier, actifs liés) : 33-34 % des barres « haussière » ou « baissière » basculent en neutre. Rendement futur dans le sens de la structure confirmée, barres gardées contre basculées : baissière +6 h +0,29 % contre −0,29 % ; baissière +12 h +0,34 % contre −0,24 % ; haussière +6 h −0,21 % contre −0,33 % ; haussière +12 h −0,36 % contre −0,92 %. Un seuil de 70 % est presque aussi net (24-25 % de bascule) ; à 100 % l'effet disparaît pour la haussière. La lecture à 50 % est limite sur le cas BTC (49 % avec les bougies H1 jusqu'à 01:00 UTC, 52 % avec le flush de 02:00 UTC) : la bascule dépend d'un seuil.
+
+**Étape 2 (filtre Auto zone « long refusé si Daily non favorable ET H1 baissier »)** : aucun code. La lecture de la fiche est déjà enregistrée à l'ouverture de chaque trade (`fiche_tendances`) : le filtre se juge HORS LIGNE, sans rien changer à l'Auto zone, dès qu'il y a ≥ 40 longs. Provisoire (29 longs Auto zone, tous avec Daily non favorable) : « H1 baissier » 10 trades, 20 % de gagnants, −0,56 % par trade ; autres 19 trades, 47 %, −0,41 %. Trop peu pour conclure.
+
+
 ## v4.668 — « ▶ Maintenant » : l'ordre manuel passe au-dessus des règles (avertissement + confirmation, plus de blocage)
 
 **Demande (22/12 20:59)** : « que les commandes manuelles soient au-dessus de toutes les règles ; seul un avertissement suivi d'une demande de confirmation devrait suffire ». Le 22/12 à 20:41, le bouton de la v4.666 avait refusé un ordre sur zone (« contre la tendance H1 de BTC (au-dessus de sa moyenne 20 H1) ») alors que l'utilisateur voulait le déclencher.

@@ -3733,6 +3733,8 @@ def _fiche_profil(ticker):
 
 # v4.654 : HISTORIQUE des corrections de la fiche, par actif (l actif dont la fiche a revele le defaut ; « tous » = regle generale).
 _FICHE_HISTORIQUE = [
+    {"date": "23/12 00:17", "actif": "BTC", "version": "4.669", "probleme": "H1 et M15 lus « haussière » alors que le graphique montrait un repli de −5 à −6 % depuis le sommet 49 593 (sommets et creux de plus en plus bas sur les dernières bougies). La structure confirmée (pivots à 2 ATR) n'a pas encore de creux confirmé après un sommet : le segment baissier en cours (colonne « segment en cours » = baissier) n'entrait pas dans la conclusion et bloquait le short (« H4 ET H1 contre le sens »).",
+     "correction": "Repli profond (H1 et M15 seulement) : si le segment en cours va contre la structure confirmée et a déjà repris au moins 50 % du dernier segment confirmé (seuil fixé d'avance), la structure est lue « neutre » (ni favorable ni contraire) ; symétrique pour un rebond profond. Détail affiché et colonne CSV « repli_structure » (en dernier). Mesure sur 60 jours de bougies H1 (12 actifs, 15 300 barres) : 33-34 % des barres haussières ou baissières basculent ; dans le sens de la structure confirmée, les barres basculées font moins bien (baissière +6 h : −0,29 % contre +0,29 % ; haussière +12 h : −0,92 % contre −0,36 %), avec des seuils de 70 % presque aussi nets (25 % de bascule) et aucun effet à 100 % pour la haussière. Exploratoire : un seul régime baissier, actifs liés."},
     {"date": "22/12 17:38", "actif": "BTC", "version": "4.665", "probleme": "H1 et M15 lus « neutre » (verdict « Pas de tendance nette ») alors que le prix venait de casser le dernier sommet de +3 à 4 % (capture : 45 300 → 47 700), au-dessus des nuages, RSI 69 / 87 : la structure ne lit que les pivots CONFIRMÉS (recul de 2 ATR), donc le sommet franchi restait « plus bas ».",
      "correction": "Cassure de structure : si le segment en cours a dépassé le dernier sommet (creux) confirmé et que le prix reste à plus de 1 ATR au-delà, la structure neutre est lue haussière (baissière) ; une structure opposée devient neutre. Mention « cassure » dans la carte et colonne `cassure_structure` du CSV. Le ZigZag lu par le bot (hs / ls) est inchangé."},
     {"date": "22/12 11:50", "actif": "BTC", "version": "4.664", "probleme": "Long et Short portaient la même étiquette (« signaux partagés : penche défavorable ») alors que leurs scores différaient (−2 contre −1) : l'écart était invisible.",
@@ -3766,6 +3768,9 @@ _FICHE_HISTORIQUE = [
     {"date": "19/12 04:20", "actif": "tous", "version": "4.654", "probleme": "Chaque correction faisait apparaître un nouveau défaut sur un autre actif (testée sur la seule dernière fiche).",
      "correction": "Banc de contrôle rejouant toutes les fiches reçues, par actif (12 fiches BTC / PAXG / SOL) avant chaque correction ; profil par actif (valeurs par défaut + surcharges documentées) ; cet historique."},
 ]
+
+
+_FICHE_REPLI_FRAC = 0.5      # v4.669 : part du dernier segment confirme deja reprise par le segment contraire en cours (H1 / M15)
 
 
 def _fiche_tf(cs, price, label, prof=None):
@@ -3809,6 +3814,16 @@ def _fiche_tf(cs, price, label, prof=None):
             st = "baissiere" if st == "neutre" else "neutre"
         if st != st_av:
             out["structure"]["cassure"] = {"sens": "haussière" if bos == 1 else "baissière", "niveau": zz.get("bos_niveau"), "avant": st_av}
+    # v4.669 : REPLI / REBOND PROFOND EN COURS (H1 et M15 seulement, fiche seulement). La structure confirmee (pivots a 2 ATR) a du retard sur un repli profond : apres un sommet
+    # confirme, le segment baissier peut deja avoir efface la moitie de la hausse sans qu aucun creux ne soit confirme. Si le segment en cours va CONTRE la structure confirmee et
+    # a deja repris au moins _FICHE_REPLI_FRAC (50 %, seuil fixe d avance) du dernier segment confirme, la structure vaut « neutre » (ni favorable ni contraire) et le detail est
+    # affiche. Daily et H4 ne sont pas touches, ni les autres modules (zone_orders, scalp_crypto, zigzag_obs : mtf_analysis est inchange).
+    if zz and label in ("H1", "M15") and st in ("haussiere", "baissiere"):
+        _leg, _lp, _pv = zz.get("leg"), abs(zz.get("leg_pct") or 0), zz.get("prev_pct")
+        if _pv and _pv > 0 and ((st == "haussiere" and _leg == -1) or (st == "baissiere" and _leg == 1)) and _lp >= _FICHE_REPLI_FRAC * _pv:
+            out["structure"]["repli"] = {"sens": "baissier" if _leg == -1 else "haussier", "avant": st, "depuis": zz.get("pp"), "amplitude_pct": zz.get("leg_pct"),
+                                         "part_pct": round(_lp / _pv * 100)}
+            st = "neutre"
     out["tendance"] = st if st != "inconnue" else tr
     out["ema_rapide"], out["ema_lente"] = (round(ef, 6) if ef else None), (round(es, 6) if es else None)
     a = _mtf.atr(cs[-60:]) or 0
