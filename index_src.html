@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.666";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.668";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1839,6 +1839,36 @@ function TestAnaEtat({ token }) {      // v4.660 : état du module « Test Analy
   );
 }
 
+function CassureEtat({ token }) {      // v4.667 : état du module « Cassure de zone » (paper), lecture seule
+  const [s, setS] = useState({open:false, d:null, busy:false, err:""});
+  const load = async () => {
+    setS(x=>({...x, busy:true, err:""}));
+    try { const r = await apiCall("/api/cassure/etat","GET",null,token); setS(x=>({...x, d:r, busy:false})); } catch(e) { setS(x=>({...x, busy:false, err:e.message})); }
+  };
+  const toggle = () => { if (s.open) { setS(x=>({...x, open:false})); return; } setS(x=>({...x, open:true})); load(); };
+  const d = s.d, e = (d&&d.etat)||{};
+  const col = c => c==="vert"?"#4ade80":c==="rouge"?"#f87171":c==="orange"?"#fbbf24":"#64748b";
+  const ago = ts => ts ? Math.round((Date.now()/1000-ts)/60)+" min" : "—";
+  return (
+    <div style={{background:"#0f172a",border:"1px solid #1e293b",borderRadius:8,padding:"6px 10px",marginBottom:8}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+        <span style={{fontSize:12,fontWeight:700,color:"#e2e8f0"}}>🧪 Cassure de zone</span>
+        <span style={{fontSize:10,color:"#64748b"}}>paper seulement · entrée au franchissement du niveau · Daily non contraire · rebond mesuré en prix</span>
+        <button onClick={toggle} style={{...MT.btn("#334155","#e2e8f0"), padding:"2px 8px", fontSize:11}}>{s.open?"Masquer":"Voir l'état"}</button>
+        {s.open && <button onClick={load} disabled={s.busy} style={{...MT.btn("#334155","#e2e8f0"), padding:"2px 8px", fontSize:11}}>{s.busy?"…":"Actualiser"}</button>}
+      </div>
+      {s.open && s.err && <div style={{color:"#f87171",fontSize:11}}>{s.err}</div>}
+      {s.open && d && d.ok && <div style={{marginTop:6,fontSize:11,color:"#cbd5e1",lineHeight:1.5}}>
+        <div>{d.actif ? "🟢 Actif" : "⚪ Désactivé (CASSURE_ON = 0)"} · dernier passage il y a {ago(e.scan_ts)} (toutes les {d.scan_sec||20} s) · {e.ouvertures||0} ouverture(s) · {e.ouvertures_cassure||0} cassure(s), {e.ouvertures_rebond||0} rebond(s) · {(d.ouverts||[]).length} ouvert(s)</div>
+        {e.derniere_erreur && <div style={{color:"#f87171"}}>Dernière erreur : {e.derniere_erreur}</div>}
+        {(d.ouverts||[]).map(o=><div key={o.id} style={{color:"#93c5fd"}}>#{o.id} {o.ticker} {o.sens} · {o.type} · stop {o.stop_pct} % · niveau {o.niveau}</div>)}
+        <div style={{marginTop:4}}>{(d.symboles||[]).map(t=>{ const a=(e.actifs||{})[t]||{}; return <div key={t}><b>{t}</b> · {a.zone?`zone ${a.zone[0]}–${a.zone[1]} (${a.largeur_pct} %)`:"pas de zone"} {a.prix?`· prix ${a.prix}`:""} {a.daily?`· Daily ${a.daily}`:""} · <span style={{color:"#94a3b8"}}>{a.statut||"pas encore analysé"}</span></div>; })}</div>
+        <div style={{marginTop:4,color:"#64748b"}}>{d.regle}</div>
+      </div>}
+    </div>
+  );
+}
+
 function ManualTradingTab({ token, prep, onPrepDone }) {
   const [st, setSt] = useState(null);
   const [zo, setZo] = useState(null);
@@ -1985,10 +2015,16 @@ function ManualTradingTab({ token, prep, onPrepDone }) {
     setBusy(false);
   };
 
-  const fireNow = async (o) => {
+  const fireNow = async (o) => {      // v4.668 : l'ordre manuel passe au-dessus des règles : avertissement(s) puis confirmation, jamais de blocage
     const px = o.current_price!=null ? fmtP(o.current_price) : "prix actuel";
-    if (!window.confirm(`Déclencher MAINTENANT l'ordre #${o.id} ${String(o.direction).toUpperCase()} ${o.ticker} au prix actuel (${px}) ?\n\nLe niveau / l'heure / le rebond prévu est ignoré.`+(o.mode==="live"?"\n\n⚠️ ORDRE RÉEL : un vrai trade sera ouvert sur Hyperliquid.":"\n\nMode paper (aucun argent réel)."))) return;
-    try { await apiCall(`/api/manual/orders/${o.id}/fire`,"POST",{},token); load(); } catch(e) { alert(e.message); } };
+    let warns = [];
+    try { const c = await apiCall(`/api/manual/orders/${o.id}/fire`,"POST",{check:true},token); warns = (c&&c.warnings)||[]; } catch(e) { alert(e.message); return; }
+    const reel = o.mode==="live" ? "\n\n⚠️ ORDRE RÉEL : un vrai trade sera ouvert sur Hyperliquid." : "\n\nMode paper (aucun argent réel).";
+    const msg = warns.length
+      ? `⚠️ AVERTISSEMENT — cet ordre ne respecte pas les règles du bot :\n\n${warns.map(w=>"• "+w).join("\n")}\n\nTu restes juge du risque. Déclencher MAINTENANT l'ordre #${o.id} ${String(o.direction).toUpperCase()} ${o.ticker} au prix actuel (${px}) malgré cela ?`+reel
+      : `Déclencher MAINTENANT l'ordre #${o.id} ${String(o.direction).toUpperCase()} ${o.ticker} au prix actuel (${px}) ?\n\nLe niveau / l'heure / le rebond prévu est ignoré.`+reel;
+    if (!window.confirm(msg)) return;
+    try { await apiCall(`/api/manual/orders/${o.id}/fire`,"POST",{force:true},token); load(); } catch(e) { alert(e.message); } };
   const cancelOrder = async (id) => { if (!window.confirm("Annuler cet ordre programmé ?")) return;
     try { await apiCall(`/api/manual/orders/${id}`,"DELETE",null,token); load(); } catch(e) { alert(e.message); } };
   const closePos = async (p) => {
@@ -2083,6 +2119,7 @@ function ManualTradingTab({ token, prep, onPrepDone }) {
 
       <FicheActifCard token={token}/>
       <TestAnaEtat token={token}/>
+      <CassureEtat token={token}/>
 
       <PushPanel token={token} onPrepare={prepareFromAlert}/>
 
@@ -2400,7 +2437,7 @@ function ManualTradingTab({ token, prep, onPrepDone }) {
         </div>
         <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
           {[["trades","📜 Trades"],["jours","📅 Par jour"],["mesures","📊 Mesures après sortie"]].map(([k,l])=><button key={k} style={{...MT.seg(histView===k,"#0ea5e9"),flex:"none",padding:"6px 14px"}} onClick={()=>setHistView(k)}>{l}</button>)}
-          <select style={{...MT.input,width:"auto",marginLeft:8}} value={histOrigin} onChange={e=>setHistOrigin(e.target.value)} title="Filtrer par origine : ordres programmés par le bot, ordres manuels, Scalp"><option value="">Toutes origines</option><option value="zone">🎯 Auto zone</option><option value="manuel">✋ Manuel</option><option value="scalp">Scalp</option><option value="testana">🧪 Test Analyse Actifs</option><option value="autre">Autres stratégies</option></select>
+          <select style={{...MT.input,width:"auto",marginLeft:8}} value={histOrigin} onChange={e=>setHistOrigin(e.target.value)} title="Filtrer par origine : ordres programmés par le bot, ordres manuels, Scalp"><option value="">Toutes origines</option><option value="zone">🎯 Auto zone</option><option value="manuel">✋ Manuel</option><option value="scalp">Scalp</option><option value="testana">🧪 Test Analyse Actifs</option><option value="cassure">🧪 Cassure de zone</option><option value="autre">Autres stratégies</option></select>
           <select style={{...MT.input,width:"auto",marginLeft:8}} value={histAssets.includes(histAsset)?histAsset:""} onChange={e=>setHistAsset(e.target.value)} title="Filtrer par actif">
             <option value="">Tous les actifs</option>{histAssets.map(a=><option key={a} value={a}>{a}</option>)}
           </select>

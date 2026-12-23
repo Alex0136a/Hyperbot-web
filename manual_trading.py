@@ -36,12 +36,15 @@ import bot_engine as be
 import mtf_analysis as mtf_a
 import scalp_crypto                  # v4.421 : mode Scalp crypto (paper / live)
 import zone_orders                   # v4.517 : ordres sur zone programmes par le bot
+import cassure_zone                  # v4.667 : « Cassure de zone » (paper, cassure d un niveau / rebond sur le niveau casse)
 import test_analyse                  # v4.660 : « Test Analyse Actifs » (paper, le vert de la fiche decide)
 import swing_support as sups     # v4.381 : niveaux Swing Support (ticket prepare depuis une alerte)
 
 def origin_label(d):
     """v4.529 : origine lisible d un trade / ordre : (code, libelle). Ordre sur zone programme par le bot, ordre libre manuel, ou la strategie."""
     ss = d.get("strategy_source")
+    if d.get("cassure"):      # v4.667
+        return "cassure", "🧪 Cassure de zone · " + ("rebond" if (d.get("cassure") or {}).get("type") == "rebond" else "cassure")
     if d.get("test_ana"):      # v4.660
         return "testana", "🧪 Test Analyse Actifs · " + str((d.get("test_ana") or {}).get("profil") or "")
     if d.get("zone_order"):
@@ -86,6 +89,7 @@ class ManualTrading:
         self.scalp = scalp_crypto.ScalpEngine(bot, self)      # v4.421
         self.zones = zone_orders.ZoneOrders(bot, self)      # v4.517
         self.testana = test_analyse.TestAnalyse(bot, self)      # v4.660
+        self.cassure = cassure_zone.CassureZone(bot, self)      # v4.667
 
     # ─────────────────────────────── outils ──────────────────────────────
     @property
@@ -124,7 +128,7 @@ class ManualTrading:
                 for sk, st in list(pool.items()):
                     if st.position and be.ticker_from_slot_key(sk) == ticker:
                         return True
-            return any(i.get("status") in ("opening", "open", "closing") and i.get("ticker") == ticker and not i.get("test_ana") for i in list(self.items.values()))      # v4.660 : les trades « Test Analyse Actifs » n occupent pas l actif pour les autres modes
+            return any(i.get("status") in ("opening", "open", "closing") and i.get("ticker") == ticker and not i.get("test_ana") and not i.get("cassure") for i in list(self.items.values()))      # v4.660 : les trades « Test Analyse Actifs » n occupent pas l actif pour les autres modes
         except Exception:
             return False
 
@@ -2183,10 +2187,33 @@ class ManualTrading:
             self._finish_order(item, "cancelled", "annule par l utilisateur")
             return {"ok": True}
 
-    def fire_now(self, item_id):
+    def _fire_warnings(self, item):
+        """v4.668 : liste (sans rien lever) des conditions de validite de l ordre qui ne sont PAS remplies a cet instant (opportunite, zone, tendance BTC, conditions de tendance)."""
+        w = []
+        if item.get("require_valid", True) and item.get("strategy_source") not in FREE_LIKE and not self.get_opportunity(item["strategy_source"], item["ticker"], item["direction"]):
+            w.append("L opportunite de cette strategie n est plus valable.")
+        if item.get("zone_order"):
+            _ok, _why = self.zones.still_valid(item)
+            if not _ok:
+                w.append(f"Ordre sur zone non valable : {_why}.")
+        if item.get("trend_entry"):
+            try:
+                self._check_trend_entry(item["ticker"], item["trend_entry"])
+            except ManualError as e:
+                w.append(f"Condition de tendance non remplie : {e}.")
+        if item.get("trend_exit"):
+            try:
+                self._check_trend_exit_not_immediate(item["ticker"], item["direction"], item["trend_exit"])
+            except ManualError as e:
+                w.append(f"{e}.")
+        return w
+
+    def fire_now(self, item_id, force=False, check_only=False):
         """v4.666 : DECLENCHER UN ORDRE PROGRAMME MAINTENANT, au prix du moment, sans attendre son niveau / son heure / son rebond. Action volontaire de l utilisateur.
-        Seul le DECLENCHEUR est court-circuite. Les conditions de validite (opportunite encore valable, zone encore valide, conditions de tendance de l ordre) sont
-        verifiees ici : si l une manque, l ordre est REFUSE avec la raison et reste programme (rien n est annule). Retourne {"ok": True} ; l ouverture suit dans un thread."""
+        v4.668 : l ordre MANUEL passe AU-DESSUS des regles : les conditions de validite (opportunite, zone, tendance de BTC, conditions de tendance) ne BLOQUENT plus ;
+        elles sont renvoyees en AVERTISSEMENTS. check_only=True : renvoie seulement les avertissements (rien n est declenche). Sans force, s il y a des avertissements :
+        {"ok": False, "confirm": True, "warnings": [...]} et rien n est declenche ; avec force=True (apres confirmation de l utilisateur) l ordre part, les avertissements
+        sont notes dans son motif. Retourne {"ok": True} ; l ouverture suit dans un thread."""
         with self.lock:
             item = self.items.get(item_id)
             if not item or item.get("status") != "scheduled":
@@ -2195,29 +2222,24 @@ class ManualTrading:
                 raise ManualError("Cet ordre est deja en cours de declenchement.")
             if self.price(item["ticker"], item["market"]) is None:
                 raise ManualError("Prix actuel indisponible : declenchement impossible pour l instant.")
-            self._fire_busy.add(item_id)
+            if not check_only:
+                self._fire_busy.add(item_id)
         try:
-            if (item.get("require_valid", True) and item.get("strategy_source") not in FREE_LIKE
-                    and not self.get_opportunity(item["strategy_source"], item["ticker"], item["direction"])):
-                raise ManualError("L opportunite de cette strategie n est plus valable : ordre non declenche (il reste programme).")
-            if item.get("zone_order"):
-                _ok, _why = self.zones.still_valid(item)
-                if not _ok:
-                    raise ManualError(f"Ordre sur zone non valable : {_why} (il reste programme).")
-            if item.get("trend_entry"):
-                try:
-                    self._check_trend_entry(item["ticker"], item["trend_entry"])
-                except ManualError as e:
-                    raise ManualError(f"Condition de tendance non remplie : {e} (l ordre reste programme).")
-            if item.get("trend_exit"):
-                try:
-                    self._check_trend_exit_not_immediate(item["ticker"], item["direction"], item["trend_exit"])
-                except ManualError as e:
-                    raise ManualError(f"{e} (l ordre reste programme).")
+            warns = self._fire_warnings(item)
+            if check_only:
+                return {"ok": True, "warnings": warns}
+            if warns and not force:
+                self._fire_busy.discard(item_id)
+                return {"ok": False, "confirm": True, "warnings": warns}
         except Exception:
             self._fire_busy.discard(item_id)
             raise
-        self._log(f"Ordre programme #{item['id']} {item['ticker']} : declenche MANUELLEMENT au prix actuel ({self._trigger_text(item)} court-circuite) — ouverture", "signal")
+        if warns:
+            item["reasons"] = list(item.get("reasons") or []) + ["✋ Declenche MANUELLEMENT malgre : " + " ".join(warns)]
+            item["force_fire"] = warns
+            self._save(item)
+        self._log(f"Ordre programme #{item['id']} {item['ticker']} : declenche MANUELLEMENT au prix actuel ({self._trigger_text(item)} court-circuite)"
+                  + (f", FORCE malgre : {' '.join(warns)}" if warns else "") + " — ouverture", "signal")
         threading.Thread(target=self._fire, args=(item, True), daemon=True).start()
         return {"ok": True}
 
@@ -2255,6 +2277,10 @@ class ManualTrading:
             self.testana.on_cycle()      # v4.660 : demarre (une fois) le fil « Test Analyse Actifs »
         except Exception as e:
             print(f"[TEST-ANA] cycle ignore : {type(e).__name__}: {e}")
+        try:
+            self.cassure.on_cycle()      # v4.667 : demarre (une fois) le fil « Cassure de zone »
+        except Exception as e:
+            print(f"[CASSURE] cycle ignore : {type(e).__name__}: {e}")
         if not self.bot._is_ws_healthy():
             self.on_tick()
         if time.time() - getattr(self, "_recon_exit_ts", 0) >= 3600:

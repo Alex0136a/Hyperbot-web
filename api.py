@@ -25,7 +25,7 @@ from collections import deque
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 
-from fastapi import FastAPI, HTTPException, Header, Query, Depends
+from fastapi import FastAPI, HTTPException, Header, Query, Depends, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel
@@ -1209,6 +1209,19 @@ ADVANCED_SETTINGS = {
     "TESTANA_COOLDOWN_H":              {"label": "Test Analyse Actifs - délai (heures) avant de rouvrir le même actif et le même sens", "default": 4.0},
     "TESTANA_HOLD_TREND_H":            {"label": "Test Analyse Actifs - durée maximale du profil Tendance/Swing (heures)", "default": 72.0},
     "TESTANA_HOLD_SCALP_H":            {"label": "Test Analyse Actifs - durée maximale du profil Scalp/Auto zone (heures)", "default": 6.0},
+    "CASSURE_ON": {"label": "Cassure de zone (PAPER seulement : cassure d'un niveau / rebond sur le niveau cassé) - 1 = actif, 0 = désactivé", "default": 1},
+    "CASSURE_NOTIONAL_USD": {"label": "Cassure de zone - taille de l'ordre (notionnel, $)", "default": 60.0},
+    "CASSURE_LEVERAGE": {"label": "Cassure de zone - levier", "default": 3},
+    "CASSURE_MAX_OPEN": {"label": "Cassure de zone - nombre maximal de trades ouverts en même temps", "default": 3},
+    "CASSURE_COOLDOWN_H": {"label": "Cassure de zone - délai (heures) avant de rouvrir le même actif et le même sens", "default": 4.0},
+    "CASSURE_HOLD_H": {"label": "Cassure de zone - durée maximale (heures)", "default": 24.0},
+    "CASSURE_ZONE_BARS": {"label": "Cassure de zone - nombre de bougies H1 cloturées qui forment l'accumulation", "default": 24},
+    "CASSURE_ZONE_MAX_PCT": {"label": "Cassure de zone - largeur maximale de l'accumulation (% du prix)", "default": 3.5},
+    "CASSURE_MARGE_PCT": {"label": "Cassure de zone - marge au-delà du niveau pour parler de cassure (% du prix)", "default": 0.15},
+    "CASSURE_MAX_EXT_ATR": {"label": "Cassure de zone - distance maximale au niveau pour entrer au marché (en ATR H1)", "default": 1.5},
+    "CASSURE_SL_ATR": {"label": "Cassure de zone - stop au-delà du niveau cassé (en ATR H1)", "default": 0.5},
+    "CASSURE_REBOND_ON": {"label": "Cassure de zone - rebond sur le niveau cassé : 1 = actif, 0 = désactivé", "default": 1},
+    "CASSURE_REBOND_PCT": {"label": "Cassure de zone - rebond minimal depuis le point le plus bas (haut) du repli (% du prix)", "default": 0.4},
     "ZONEORD_MAX_ORDERS":              {"label": "Ordres sur zone - nombre maximal d'ordres programmés en même temps", "default": 5},
     "ZONEORD_EXPIRY_H":                {"label": "Ordres sur zone - un ordre non déclenché est annulé après N heures", "default": 48},
     "ZONEORD_BREAK_ATR":               {"label": "Ordres sur zone - zone considérée cassée au-delà de N x ATR Daily (ordre annulé)", "default": 0.5},
@@ -1582,7 +1595,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"WS_FAST_CTX_ON","WS_SOFT_RESUB_ON","TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"CASSURE_ON","CASSURE_REBOND_ON","WS_FAST_CTX_ON","WS_SOFT_RESUB_ON","TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1747,8 +1760,16 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 0,05 et 3 % du capital"
     if key == "TRENDF_FIXED_NOTIONAL_USD" and not (value == 0 or 10 <= value <= 600):
         return False, "0 (desactive) ou entre 10 et 600 $"
-    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK", "ZONEORD_TREND_D1_STRUCT", "TESTANA_ON", "WS_SOFT_RESUB_ON", "WS_FAST_CTX_ON") and value not in (0, 1):
+    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK", "ZONEORD_TREND_D1_STRUCT", "TESTANA_ON", "WS_SOFT_RESUB_ON", "WS_FAST_CTX_ON", "CASSURE_ON", "CASSURE_REBOND_ON") and value not in (0, 1):
         return False, "1 (oui) ou 0 (non)"
+    if key == "CASSURE_ZONE_MAX_PCT" and not 0.5 <= value <= 10:
+        return False, "entre 0,5 et 10 %"
+    if key == "CASSURE_MARGE_PCT" and not 0 <= value <= 1:
+        return False, "entre 0 et 1 %"
+    if key == "CASSURE_REBOND_PCT" and not 0.1 <= value <= 3:
+        return False, "entre 0,1 et 3 %"
+    if key == "CASSURE_ZONE_BARS" and not 8 <= value <= 48:
+        return False, "entre 8 et 48 bougies"
     if key == "ZONEORD_TREND_SL_PCT" and not 0.3 <= value <= 10:
         return False, "entre 0,3 et 10 %"
     if key == "ZONEORD_TREND_TP_PCT" and not 1 <= value <= 30:
@@ -2876,6 +2897,12 @@ def _tests_registry():
          "hyp": "Pour le Scalp, l'alignement H4 / H1 / M15 (Daily en bonus) lu par la fiche sépare les trades : plus de gagnants et un meilleur net en vert qu'en rouge, pour un même sens.",
          "ref": "Aucune : 2 scalps seulement au 20/12 (EIGEN long, fiche rouge pour les deux : H4 et Daily contre). Mesure seule : le bot n'utilise PAS la couleur pour décider.",
          "juge": "≥ 40 scalps, avec au moins 10 par couleur et par sens, par vague ; comparer net moyen et taux de gagnants vert / orange / rouge (colonnes fiche_*). Le Scalp déclenche rarement : prévoir plusieurs semaines. Une règle « H4 + H1 + M15 alignés exigés » ne se décide qu'après.", "extras": ["fiche."]},
+        {"id": "cassure_zone", "nom": "Cassure de zone — cassure d'un niveau et rebond sur le niveau cassé (paper), Daily non contraire", "version": "v4.667", "depuis": _loc_ts(2026, 12, 22, 20, 0), "cible": 40, "source": "manual",
+         "filtre": lambda h: bool(h.get("cassure")),
+         "groupe": lambda r: f"{r.get('sens')} · {r.get('cassure.type')}",
+         "hyp": "Quand le prix franchit le sommet (ou la base) d'une accumulation de 24 h, dans le sens non contraire du Daily, entrer au franchissement du niveau (ou au rebond sur ce niveau) puis protéger le gain donne un net positif. 22/12 : 5 longs déclenchés à la main sur la cassure de BTC, 5 gagnants, +2,75 $ (un seul événement).",
+         "ref": "Test sur 60 jours de bougies H1 (12 actifs, 2 clôtures hors zone) : cassures haussières −1,2 à −2,4 % par trade (20-26 % de gagnants), baissières +0,1 à +0,8 % (52-57 %) : dépend du régime (BTC −45 %). Exploratoire.",
+         "juge": "≥ 40 événements DISTINCTS (les entrées simultanées d'une même cassure comptent pour un seul), longs et shorts séparés, cassure et rebond séparés, par vague ; net moyen et taux de gagnants. Aucun autre mode n'est modifié par ce module.", "extras": ["cassure.", "fiche."]},
         {"id": "test_analyse_actifs", "nom": "Test Analyse Actifs — le vert de la fiche décide (paper), par profil et par sens", "version": "v4.660", "depuis": _loc_ts(2026, 12, 20, 21, 0), "cible": 40, "source": "manual",
          "filtre": lambda h: bool(h.get("test_ana")),
          "groupe": lambda r: f"{r.get('sens')} · {r.get('test_ana.profil')}",
@@ -4132,6 +4159,18 @@ def actif_historique(ticker: str = "", email: str = Depends(require_user)):
             "profil_defaut": dict(_FICHE_PROFIL_DEFAUT), "historique": list(reversed(h)), "total_corrections": len(_FICHE_HISTORIQUE)}
 
 
+@app.get("/api/cassure/etat")
+def cassure_etat(email: str = Depends(require_user)):
+    """v4.667 : etat du module « Cassure de zone » (lecture seule) : zones armees, cassures en cours, trades ouverts."""
+    cz = getattr(bot.manual, "cassure", None)
+    if cz is None:
+        return {"ok": False}
+    ouverts = [{"id": i.get("id"), "ticker": i.get("ticker"), "sens": i.get("direction"), "type": (i.get("cassure") or {}).get("type"),
+                "niveau": (i.get("cassure") or {}).get("niveau"), "stop_pct": i.get("sl_pct"), "ouvert_ts": i.get("opened_at")} for i in cz.items_test(("opening", "open"))]
+    return {"ok": True, "actif": bool(int(float(cz.c("CASSURE_ON")))), "symboles": cz.symbols(), "etat": cz.etat, "ouverts": ouverts, "scan_sec": cz.c("CASSURE_SCAN_SEC"),
+            "regle": "Paper seulement. Accumulation de 24 h étroite ; entrée quand le prix franchit le niveau (pas après N bougies) ; Daily favorable ou neutre, jamais contraire ; rebond mesuré en prix sur le niveau cassé ; stop = niveau reperdu."}
+
+
 @app.get("/api/testana/etat")
 def testana_etat(email: str = Depends(require_user)):
     """v4.660 : etat du module « Test Analyse Actifs » (lecture seule) : dernier passage, couleur de chaque actif suivi, raison de l absence d entree, trades ouverts."""
@@ -4542,9 +4581,11 @@ def manual_submit(body: ManualOrderBody, email: str = Depends(require_user)):
 
 
 @app.post("/api/manual/orders/{item_id}/fire")
-def manual_fire_now(item_id: int, email: str = Depends(require_user)):
-    """v4.666 : declenche un ordre programme MAINTENANT au prix actuel (action volontaire ; un ordre « reel » ouvre un vrai trade)."""
-    return _manual_call(bot.manual.fire_now, item_id)
+def manual_fire_now(item_id: int, body: dict = Body(default=None), email: str = Depends(require_user)):
+    """v4.666 : declenche un ordre programme MAINTENANT au prix actuel (action volontaire ; un ordre « reel » ouvre un vrai trade).
+    v4.668 : body {"check": true} = renvoie les avertissements sans declencher ; {"force": true} = declenche malgre les avertissements (apres confirmation)."""
+    b = body or {}
+    return _manual_call(bot.manual.fire_now, item_id, bool(b.get("force")), bool(b.get("check")))
 
 
 @app.delete("/api/manual/orders/{item_id}")

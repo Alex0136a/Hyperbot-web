@@ -2720,6 +2720,38 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.668 — « ▶ Maintenant » : l'ordre manuel passe au-dessus des règles (avertissement + confirmation, plus de blocage)
+
+**Demande (22/12 20:59)** : « que les commandes manuelles soient au-dessus de toutes les règles ; seul un avertissement suivi d'une demande de confirmation devrait suffire ». Le 22/12 à 20:41, le bouton de la v4.666 avait refusé un ordre sur zone (« contre la tendance H1 de BTC (au-dessus de sa moyenne 20 H1) ») alors que l'utilisateur voulait le déclencher.
+
+- **Avant (v4.666)** : le bouton ne sautait que le déclencheur ; les conditions de validité (opportunité de la stratégie, zone encore valide dont la règle BTC H1, conditions de tendance, sortie de tendance non immédiate) BLOQUAIENT l'ordre (il restait programmé).
+- **Maintenant** : ces conditions deviennent des AVERTISSEMENTS. Le bouton interroge d'abord `POST /api/manual/orders/{id}/fire` avec `{"check": true}` (rien n'est déclenché) ; si des avertissements existent, la fenêtre les liste (« ⚠️ AVERTISSEMENT — cet ordre ne respecte pas les règles du bot : • … Tu restes juge du risque. Déclencher MAINTENANT … malgré cela ? ») ; sur confirmation, `{"force": true}` déclenche l'ordre. Sans avertissement : la confirmation habituelle. Ordre réel : avertissement supplémentaire « ORDRE RÉEL » inchangé.
+- **Traçabilité** : un ordre forcé porte dans son motif « ✋ Déclenché MANUELLEMENT malgré : … » et le champ `force_fire` (liste des règles passées) pour les mesures.
+- **Garde-fous techniques conservés** (pas des règles de stratégie) : ordre introuvable ou déjà déclenché, prix indisponible. Sans `force`, l'API renvoie `{"ok": false, "confirm": true, "warnings": [...]}` et ne déclenche rien (même si un client saute la vérification).
+- **Inchangé** : les règles automatiques (Auto zone, Scalp, Tendance, Cassure de zone) ; seul un clic manuel les contourne. Le déclenchement NATUREL d'un ordre programmé garde ses vérifications. Après ouverture, le trade est géré normalement (stop, verrou du pic).
+- **Hors périmètre, à ta décision** : les autres actions manuelles (création d'un ordre, taille) ne sont pas modifiées par cette version ; dis-moi si l'une d'elles te bloque aussi.
+
+**Tests** : 9 contrôles OK (avertissement sans déclenchement, demande de confirmation sans `force`, déclenchement forcé et motif tracé, ordre sans avertissement, avertissements cumulés, refus techniques conservés) ; `cassure_zone` : 29 contrôles toujours OK.
+
+## v4.667 — Nouveau mode test « 🧪 Cassure de zone » (paper, indépendant)
+
+**Demande (22/12)** : le bot surveille 24 h / 24 ; il doit reconnaître seul les cassures et les rebonds (le 22/12 à 18:00, 5 longs déclenchés à la main avec « ▶ Maintenant » sur la cassure de BTC ont tous gagné, +2,75 $, mais c'était un seul événement).
+
+**Règles de la demande appliquées** : (1) mode à part entière, aucun mode existant n'est modifié ; (2) la cassure est le FRANCHISSEMENT DU NIVEAU (prix en direct), pas un nombre de bougies ; (3) le rebond est mesuré en PRIX, pas en minutes ; (4) Daily favorable ou NEUTRE, jamais contraire.
+
+**Fonctionnement** (`cassure_zone.py`, scan toutes les 20 s, 10 actifs `CASSURE_SYMBOLS`, paper codé en dur) :
+- **Accumulation** : les 24 dernières bougies H1 cloturées tiennent dans une zone de 3,5 % de large au plus (`CASSURE_ZONE_BARS`, `CASSURE_ZONE_MAX_PCT`). La zone reste armée (12 h) même quand la bougie de cassure glisse dans la fenêtre.
+- **Cassure** : le prix en direct dépasse le sommet (ou passe sous la base) de la zone de 0,15 % (`CASSURE_MARGE_PCT`) → entrée au marché, dans ce sens. Si la cassure est vue trop tard (déjà à plus de 1,5 ATR H1 du niveau, `CASSURE_MAX_EXT_ATR`), pas d'entrée au marché : on attend un rebond.
+- **Rebond** : après une cassure, le prix revient près du niveau (de 0,5 ATR en dessous à 0,25 ATR au-dessus pour un long) sans perdre la zone, puis repart de 0,4 % depuis son point le plus bas (haut) (`CASSURE_REBOND_PCT`) → entrée dans le sens de la cassure. Une seule entrée de rebond par zone.
+- **Daily** : lecture de la fiche (structure ZigZag + cassure de structure) ; long refusé si le Daily est baissier, short refusé s'il est haussier ; Daily inconnu refusé.
+- **Stop** : niveau cassé reperdu (niveau − 0,5 ATR H1 pour un long), borné entre 0,4 % et 3 % (au-delà : pas d'entrée). **Objectif** : hauteur de la zone (1 à 4 %), puis suiveur et verrou du pic comme les ordres sur zone (verrou dès 33 % de l'objectif, garde 50 %). Durée maximale 24 h (`CASSURE_HOLD_H`).
+- **Limites** : 60 $ ×3, 3 trades ouverts au plus (`CASSURE_MAX_OPEN`), un par actif, délai de 4 h par actif et sens. Ces trades n'occupent pas l'actif pour les autres modes (Scalp, Auto zone, Tendance) et inversement.
+- **Interface** : carte « 🧪 Cassure de zone » (zone, prix, Daily et statut de chaque actif) à côté de « Test Analyse Actifs » ; filtre d'historique « 🧪 Cassure de zone » ; catalogue d'hypothèses `cassure_zone` (cible 40 événements, longs/shorts et cassure/rebond séparés). Réglages `CASSURE_*` dans les réglages avancés ; coupe-circuit `CASSURE_ON = 0`.
+
+**Tests** : 29 contrôles OK sur données simulées (zone, marge, Daily non contraire, stop, cassure au franchissement, mèche qui revient, cassure vue trop tard puis rebond, niveau reperdu, plafond de trades, zone conservée après la barre de cassure).
+
+**Limites / à juger** : exploratoire. Sur 60 jours de bougies H1 (12 actifs, BTC −45 %), les cassures haussières perdaient (−1,2 à −2,4 % par trade) et les baissières gagnaient (+0,1 à +0,8 %) : le résultat dépend du régime. À juger à ≥ 40 ÉVÉNEMENTS DISTINCTS (les entrées simultanées d'une même cassure comptent pour un seul), longs et shorts séparés, cassure et rebond séparés, par vague. Scalp (rebond / cassure de base 1 min, TP 0,6 %) n'est pas modifié ; les deux tournent en parallèle pour comparaison. Aucune règle de décision d'un autre mode n'est changée.
+
 ## v4.666 — Ordres programmés : bouton « ▶ Maintenant » (déclenchement au prix actuel)
 
 Demande du 22/12 : pouvoir déclencher un ordre programmé au prix actuel, sans attendre que le prix touche son niveau.
