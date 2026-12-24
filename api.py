@@ -3733,6 +3733,8 @@ def _fiche_profil(ticker):
 
 # v4.654 : HISTORIQUE des corrections de la fiche, par actif (l actif dont la fiche a revele le defaut ; « tous » = regle generale).
 _FICHE_HISTORIQUE = [
+    {"date": "24/12 19:44", "actif": "PAXG", "version": "4.671", "probleme": "Fiche PAXG de 19:28 jugée en décalage avec le graphique H1 : H1 « neutre / segment baissier » alors que le mouvement venait de se terminer (rebond 3 555 → 3 640 puis repli puis plat), H4 « baissière » malgré un segment haussier. La lecture longue (150 bougies, pivots à 2 ATR) est lente pour un scalp, qui doit anticiper avec les bougies récentes.",
+     "correction": "Ajout d'une LECTURE COURTE par cadre (Daily 40, H4 48, H1 48, M15 64 bougies ; pivots à 1 ATR ; cassure de structure ; repli profond ≥ 50 % lu neutre), AFFICHÉE et ENREGISTRÉE seulement (fiche : ligne « lecture courte » et colonnes CSV ; trades : colonne fiche_tendances_courtes) ; la conclusion de la fiche et le bot ne la lisent pas. Mesure hors ligne (60 j H1, 12 actifs, paramètres fixés d'avance) : la lecture courte prédit moins bien que la longue (+6 h : −0,09 % contre +0,07 % dans le sens lu) ; elle ne sera utilisée qu'après comparaison sur ≥ 40 scalps réels."},
     {"date": "23/12 00:17", "actif": "BTC", "version": "4.669", "probleme": "H1 et M15 lus « haussière » alors que le graphique montrait un repli de −5 à −6 % depuis le sommet 49 593 (sommets et creux de plus en plus bas sur les dernières bougies). La structure confirmée (pivots à 2 ATR) n'a pas encore de creux confirmé après un sommet : le segment baissier en cours (colonne « segment en cours » = baissier) n'entrait pas dans la conclusion et bloquait le short (« H4 ET H1 contre le sens »).",
      "correction": "Repli profond (H1 et M15 seulement) : si le segment en cours va contre la structure confirmée et a déjà repris au moins 50 % du dernier segment confirmé (seuil fixé d'avance), la structure est lue « neutre » (ni favorable ni contraire) ; symétrique pour un rebond profond. Détail affiché et colonne CSV « repli_structure » (en dernier). Mesure sur 60 jours de bougies H1 (12 actifs, 15 300 barres) : 33-34 % des barres haussières ou baissières basculent ; dans le sens de la structure confirmée, les barres basculées font moins bien (baissière +6 h : −0,29 % contre +0,29 % ; haussière +12 h : −0,92 % contre −0,36 %), avec des seuils de 70 % presque aussi nets (25 % de bascule) et aucun effet à 100 % pour la haussière. Exploratoire : un seul régime baissier, actifs liés."},
     {"date": "22/12 17:38", "actif": "BTC", "version": "4.665", "probleme": "H1 et M15 lus « neutre » (verdict « Pas de tendance nette ») alors que le prix venait de casser le dernier sommet de +3 à 4 % (capture : 45 300 → 47 700), au-dessus des nuages, RSI 69 / 87 : la structure ne lit que les pivots CONFIRMÉS (recul de 2 ATR), donc le sommet franchi restait « plus bas ».",
@@ -3771,6 +3773,40 @@ _FICHE_HISTORIQUE = [
 
 
 _FICHE_REPLI_FRAC = 0.5      # v4.669 : part du dernier segment confirme deja reprise par le segment contraire en cours (H1 / M15)
+
+
+_COURTE_FEN = {"Daily": 40, "H4": 48, "H1": 48, "M15": 64}      # v4.671 : fenetres de la LECTURE COURTE (nombre de bougies recentes), fixees d avance, non reglees sur les donnees
+_COURTE_DEV = 1.0                                               # seuil de confirmation des pivots (ATR) : 1 au lieu de 2
+_COURTE_REPLI = 0.5
+
+
+def _fiche_lecture_courte(cs, price, label):
+    """v4.671 — MESURE / AFFICHAGE SEULS (aucune decision n en depend, la conclusion de la fiche ne la lit pas). Lecture « courte » d un cadre : memes principes que la lecture longue
+    (structure des pivots confirmes + cassure de structure + repli profond >= 50 % lu neutre) mais sur les bougies RECENTES seulement (_COURTE_FEN) et avec des pivots confirmes a 1 ATR :
+    elle reagit plus vite aux mouvements du jour, au prix d un peu plus de bruit. Retourne {tendance, fenetre, structure, segment, amplitude_pct, depuis, raison}."""
+    import mtf_analysis as _mtf
+    W = _COURTE_FEN.get(label, 48)
+    try:
+        zz = _mtf.zigzag_features(cs[-W:], price, dev_atr=_COURTE_DEV)
+    except Exception:
+        zz = None
+    if not zz:
+        return {"tendance": "inconnue", "fenetre": W}
+    hs, ls = zz.get("hs"), zz.get("ls")
+    st = "haussiere" if (hs == "hh" and ls == "hl") else ("baissiere" if (hs == "lh" and ls == "ll") else "neutre")
+    leg, amp, pv, bos = zz.get("leg"), abs(zz.get("leg_pct") or 0), zz.get("prev_pct"), zz.get("bos") or 0
+    why = None
+    if bos:
+        t, why = ("haussiere" if bos == 1 else "baissiere"), "cassure"
+    elif st in ("haussiere", "baissiere"):
+        contre = (st == "haussiere" and leg == -1) or (st == "baissiere" and leg == 1)
+        if contre and pv and pv > 0 and amp >= _COURTE_REPLI * pv:
+            t, why = "neutre", "repli"
+        else:
+            t = st
+    else:
+        t = "neutre"
+    return {"tendance": t, "fenetre": W, "structure": st, "segment": "haussier" if leg == 1 else "baissier", "amplitude_pct": zz.get("leg_pct"), "depuis": zz.get("pp"), "raison": why}
 
 
 def _fiche_tf(cs, price, label, prof=None):
@@ -3825,6 +3861,10 @@ def _fiche_tf(cs, price, label, prof=None):
                                          "part_pct": round(_lp / _pv * 100)}
             st = "neutre"
     out["tendance"] = st if st != "inconnue" else tr
+    try:
+        out["lecture_courte"] = _fiche_lecture_courte(cs, price, label)      # v4.671 : affichage / mesure seulement
+    except Exception:
+        pass
     out["ema_rapide"], out["ema_lente"] = (round(ef, 6) if ef else None), (round(es, 6) if es else None)
     a = _mtf.atr(cs[-60:]) or 0
     out["atr_pct"] = round(a / price * 100, 3) if price and a else None
@@ -4161,6 +4201,7 @@ def fiche_pour_trade(ticker, direction):
         return None                    # fiche incomplete : rien n est enregistre
     return {"c": a_.get("couleur"), "s": a_.get("score"), "co": o_.get("couleur"), "so": o_.get("score"),
             "t": {k: ab.get((v or {}).get("tendance"), "?") for k, v in (res.get("tfs") or {}).items() if isinstance(v, dict)},
+            "tc": {k: ab.get(((v or {}).get("lecture_courte") or {}).get("tendance"), "?") for k, v in (res.get("tfs") or {}).items() if isinstance(v, dict)},      # v4.671 : lecture courte (mesure seule)
             "mf": 1 if res.get("marche_ferme") else 0,
             "z": 1 if ((res.get("tfs") or {}).get("h1") or {}).get("zone_prix") else 0, "age": int(time.time() - (res.get("ts") or 0) / 1000)}
 

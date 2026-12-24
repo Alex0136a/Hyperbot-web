@@ -2720,6 +2720,21 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.671 — Fiche : « lecture courte » par cadre (affichage et mesure seulement)
+
+**Demande (24/12 19:38)** : la fiche PAXG de 19:28 ne correspondait pas au graphique ; pour un scalp, il faut anticiper avec les bougies récentes (Daily, H4, H1, M15), pas lire 150-260 bougies qui bloquent tout sur la tendance ; tous les modes ont besoin de leur propre lecture.
+
+**Ajout** (`api.py`, `_fiche_lecture_courte`) : pour chaque cadre, une seconde lecture sur les bougies RÉCENTES seulement (Daily 40, H4 48, H1 48, M15 64) avec des pivots confirmés à 1 ATR (au lieu de 2), la cassure de structure et le repli profond ≥ 50 % lu « neutre ». Paramètres fixés d'avance, non réglés sur les données. Elle est AFFICHÉE sous la ligne de structure (« Lecture courte … diffère de la lecture longue ») et ENREGISTRÉE : colonnes CSV de la fiche `court_tendance` et `court_detail` (en dernier), colonne `fiche_tendances_courtes` de l'historique (en dernier ; ex. « daily:h h4:b h1:n m15:h »). **La conclusion de la fiche et le bot ne la lisent PAS** (test : conclusion identique quelle que soit la lecture courte). Tendance, Swing et Scalp restent inchangés.
+
+**Mesure hors ligne (60 jours H1, 12 actifs, ~16 000 barres, sans frais ; exploratoire, un régime baissier)** : dans le sens lu, la lecture longue actuelle fait +1 h +0,02 %, +3 h +0,05 %, +6 h +0,07 % (49-50 % de barres positives) ; la lecture courte fait −0,01 %, −0,03 %, −0,09 % (48 %). Elle ne prédit donc PAS mieux ; différentes fenêtres de structure (30 / 50 / 80 / 150 barres) donnent toutes un rendement nul ou négatif. Les deux lectures vont en sens opposés sur 2 % des barres seulement (n = 296, résultat mixte). Sur les 1 500 scalps paper : segment H1 en cours contre le sens du trade 25 % de gagnants, −0,17 % (n = 55) contre 35 %, −0,07 % (n = 310) ; M5 et M15 sans écart.
+
+**Limite connue** : sur la fiche BTC du 23/12 00:06 (le cas à l'origine de la v4.669), la lecture courte reste « haussière » (structure H1 courte haussière, segment baissier −5,07 % depuis 49 593 affiché dans la ligne) : le repli n'atteint pas 50 % du dernier segment court. Pas d'ajustement sur ce seul cas (surajustement).
+
+**Étape suivante** : comparer lecture courte et longue sur ≥ 40 scalps réels (colonnes `fiche_tendances` et `fiche_tendances_courtes`) ; la lecture courte n'entrera dans une règle du Scalp qu'avec ton go et si elle fait mieux.
+
+Tests : lecture courte présente sur H1 et Daily, tendance longue inchangée, conclusion identique avec / sans lecture courte, `fiche_pour_trade` renvoie « tc » ; banc de régression : 22 fiches, 0 problème.
+
+
 ## v4.670 — Scalp : la couleur de la fiche actif décide (rouge = refus)
 
 **Demande (24/12 18:49)** : « go » pour que le Scalp suive la fiche (le refus des départs groupés est écarté : si les mauvais départs deviennent rares, se tromper sur un départ coûte moins cher).
