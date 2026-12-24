@@ -2720,6 +2720,21 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.670 — Scalp : la couleur de la fiche actif décide (rouge = refus)
+
+**Demande (24/12 18:49)** : « go » pour que le Scalp suive la fiche (le refus des départs groupés est écarté : si les mauvais départs deviennent rares, se tromper sur un départ coûte moins cher).
+
+**Constat** (CSV Scalp, 1 500 trades paper du 30/10 au 24/12) : −112 $ net, 36 % de gagnants, −0,095 % par trade ≈ les frais (0,09 %). Le 24/12, 10 scalps (9 longs, 8 perdants, ≈ −4,3 % cumulés) sur 3 événements, presque tous contre le Daily ; TAO long ouvert deux fois avec une fiche rouge. Jusqu'ici le Scalp ne lisait PAS la couleur (elle n'était qu'enregistrée : l'erreur est corrigée dans la description de l'hypothèse « fiche_couleurs_scalp »).
+
+**Règle** (`scalp_crypto.py`, `_fiche_gate`, placée après les filtres existants et avant les emplacements) : un scalp est refusé si la fiche actif est ROUGE pour son sens (score ≤ −3 ou blocage : H4 / H1 / M15 contre, nuage, etc.). Orange et vert passent. Fiche indisponible, incomplète ou en erreur : pas de refus (jamais bloquer à l'aveugle). Interrupteur `SCALP_FICHE_ON` (défaut 1, 0 = ancien comportement). S'applique en paper et en live Scalp. Les ordres manuels ne sont pas concernés.
+
+**Mesure** : chaque refus est inscrit dans le journal des refus (code « fiche », test fantôme à 60 min) : on pourra comparer ce que les rouges auraient fait. Le motif affiche la couleur, le score et les tendances par cadre. Comme la fiche passe par `_fiche_tf`, la lecture « repli profond » de la v4.669 s'applique aussi ici.
+
+**Limites** : seulement 17 scalps portaient une couleur (4 rouges, −1,6 % cumulé) : la règle repose sur la logique de la fiche, pas sur un échantillon prouvé ; elle sera jugée sur les refus fantômes (≥ 40). La fiche suit un actif de manière cachée 60 s ; un appel sur un actif non calculé allonge un peu l'ouverture. Le taux de refus dépend du régime : à surveiller.
+
+Tests : 6 contrôles sur `_fiche_gate` (rouge refusé, orange / vert passent, fiche absente, erreur, interrupteur à 0).
+
+
 ## v4.669 — Fiche : repli profond / rebond profond lu « neutre » sur H1 et M15 (étape 1)
 
 **Demande (23/12 00:12 et 00:17)** : la fiche BTC de 00:06 lisait H1 « haussière » alors que le graphique montrait un repli de −5 à −6 % depuis 49 593 (sommets et creux de plus en plus bas) ; le bot ouvre des longs qui perdent et, lu correctement, H1 / M15 les aurait évités. Constat dans le CSV : `segment_en_cours = baissier` était enregistré mais n'entrait pas dans la conclusion (« Blocage : H4 ET H1 contre le sens » sur le short).

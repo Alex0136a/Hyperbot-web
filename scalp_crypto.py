@@ -4303,6 +4303,25 @@ class ScalpEngine:
         except Exception:
             return set()
 
+    def _fiche_gate(self, t, sig):
+        """v4.670 : refuse un scalp dont la FICHE ACTIF est ROUGE pour son sens (blocage ou score <= -3 : H4 / H1 / M15 contre, nuage, etc.). Orange et vert passent ; fiche indisponible ou incomplete : pas de refus (jamais bloquer a l aveugle). Retourne le motif ou None."""
+        try:
+            if not int(float(self.cfg.get("SCALP_FICHE_ON", 1) or 0)):
+                return None
+            import sys as _sys
+            fn = getattr(_sys.modules.get("api"), "fiche_pour_trade", None)
+            if fn is None:
+                return None
+            r = fn(t, sig.get("side"))
+            if not r or r.get("c") != "rouge":
+                return None
+            tf = r.get("t") or {}
+            det = " ".join(f"{k.upper()[:2] if k == 'daily' else k.upper()}:{v}" for k, v in tf.items())
+            return f"fiche actif ROUGE pour le {sig.get('side')} (score {r.get('s')}) ; tendances {det}"
+        except Exception as e:
+            self.last_error = f"fiche scalp : {type(e).__name__}: {e}"
+            return None
+
     def _entry_gate(self, t, sig):
         """v4.638 — « ENTREE QUAND » (SHORTS SEULEMENT) : un short Scalp n est pris que si (1) la Kijun M5 descend nettement (pente <= SCALP_GATE_KIJUN_MAX, en % du prix sur 5 bougies)
         et (2) aucun egal haut M15 ne se trouve a moins de SCALP_GATE_EQH_MIN_PCT % au-dessus du prix (zone de liquidite : le prix y retourne chasser les stops).
@@ -4440,6 +4459,11 @@ class ScalpEngine:
         if why_h1:
             self._ev("refus", t, f"{sig['kind']} {sig['side']} refusé : {why_h1}")
             self._refus_note(t, sig, "room" if str(why_h1).startswith("place avant") else "h1strong")      # v4.606 : test fantome des refus du filtre v4.601 (observation seule)
+            return
+        why_fiche = self._fiche_gate(t, sig)      # v4.670 : la couleur de la fiche actif decide (rouge = refus) ; paper et live
+        if why_fiche:
+            self._ev("refus", t, f"{sig['kind']} {sig['side']} refusé : {why_fiche}")
+            self._refus_note(t, sig, "fiche")
             return
         slots = int(float(c.get("SCALP_SLOTS", 0) or 0))
         if slots > 0:      # v4.472 : emplacements pleins -> pas de nouvelle entree
