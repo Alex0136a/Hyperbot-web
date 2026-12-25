@@ -219,7 +219,7 @@ def init_db():
                        ("obs_m5_pic", "REAL"), ("obs_flux_gain", "REAL"), ("obs_flux_pic", "REAL"), ("obs_h4_gain", "REAL"), ("obs_h4_pic", "REAL"),
                        ("obs_etat_etendu_gain", "REAL"), ("obs_etat_etendu_pic", "REAL"), ("obs_etat_probable_gain", "REAL"),
                        ("obs_etat_probable_pic", "REAL"), ("obs_etat_confirme_gain", "REAL"), ("obs_etat_confirme_pic", "REAL"),
-                       ("obs_etat_sortie", "TEXT"), ("mi_json", "TEXT")):      # v4.626 : synthese D1/H4/H1/M5
+                       ("obs_etat_sortie", "TEXT"), ("mi_json", "TEXT"), ("trough_pct", "REAL")):      # v4.672 : creux du trade (pire point, % du prix)      # v4.626 : synthese D1/H4/H1/M5
             if _c not in _have:
                 conn.execute(f"ALTER TABLE trendf_events ADD COLUMN {_c} {_t}")
         # Migration : ajoute la colonne rsi si la table trades existait deja

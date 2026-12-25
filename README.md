@@ -2720,6 +2720,21 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.672 — Tendance : 3 changements indépendants (stop 4 %, export enrichi, garde « rebond profond »)
+
+**Constat (CSV Performance Tendance, 66 trades du 22/10 au 24/12, 64 shorts)** : −12,1 $ net. Avant le 18/12 : 52 trades, +8,0 $ ; depuis : 14 trades fermés, −20,2 $ (12 trades ouverts depuis le 18/12 : −1,31 % de prix par trade, 2 gagnants). Les tailles ont changé (6 / 20 → 40 $ de marge) : à comparer en % de prix. La « sortie structure » (depuis le 18/12) : 7 trades, 0 gagnant ; 3 sorties quasi neutres et 2 coûteuses (BTC −4,2 %, SUI −4,6 % de prix) : elle se déclenche après un mouvement de 4-5 % contre le trade ; les stops suiveurs de la même période perdent autant (TAO −5,9 %, BTC −5,6 %, TAO −3,8 %, ETH −3,0 %). Six trades à −3 % de prix ou pire portent presque tout le déficit (≈ −27 $) ; leur pic de gain n'a jamais dépassé 1,4 %. Régime : shorts pendant le rebond du 16 au 23/12 (BTC 43,9 k → 49,6 k). Exploratoire (19 trades à 40 $, peu d'événements).
+
+Les trois points sont INDÉPENDANTS (chacun a son interrupteur ou est une simple mesure) :
+
+1. **Stop initial maximal 6 % → 4 %** (`TRENDF_MAX_STOP_PCT`, défaut 4). Sur les 4 pertes ≥ 4 % de prix il aurait épargné ≈ 4,2 % de prix (≈ 5 $ au plus), sans savoir combien de gagnants il aurait coupés (le creux n'était pas enregistré). Une valeur déjà enregistrée dans la configuration prime : la vérifier dans les réglages Tendance. Retour arrière : remettre 6.
+2. **Export Performance Tendance enrichi** (mesure seule) : la colonne `creux_pct` est maintenant remplie (creux du trade, enregistré à la sortie dans `trendf_events.trough_pct`, nouvelle colonne) et des colonnes `ev_*` sont ajoutées : durée, pic, creux, gain à +1 h / +4 h / +24 h après la sortie (`ev_fin1h/4h/24h`), pic et creux après la sortie (`ev_after_mfe`, `ev_after_mae`), états H1 / M5 / flux / H4 au premier passage « contre », état de sortie. Les mesures après sortie étaient déjà calculées (24 h / 72 h) mais absentes de cet export.
+3. **Garde « rebond / repli profond »** (`TRENDF_REPLI_GARDE`, défaut 1 ; part `TRENDF_REPLI_FRAC` = 0,5) : Tendance n'ouvre pas un short quand H1 est en rebond profond (le segment en cours contre le trade a repris ≥ 50 % du dernier segment confirmé, pivots ZigZag à 2 ATR sur 150 bougies H1) ; idem pour un long en repli. Le refus est inscrit dans le journal Tendance (« refus : rebond H1 profond … ») et évalué après coup comme les autres refus, ce qui permet de juger la garde. Retour arrière : `TRENDF_REPLI_GARDE` = 0.
+
+**Rejeu de la garde (BTC, ETH, SUI, TAO, 36 trades non manuels ouverts avant le 21/12 ; PAXG, EUR, JPY sans bougies)** : elle aurait refusé 4 trades (BTC 16/12 −5,7 %, TAO 05/12 −2,3 %, ETH 05/12 −2,1 %, mais aussi BTC 04/12 **+14,4 %**, short ouvert en plein rebond de 96 % avant la grande baisse) : somme refusée +4,3 % de prix, donc sur cet échantillon la garde AURAIT COÛTÉ 4,3 % au total (un seul gros gagnant). Le BTC du 16/12 est à 50 % pile (seuil limite). Résultat mitigé : à juger sur les refus évalués (≥ 20).
+
+Tests : 8 contrôles (`repli_contre` short / long / cas limites, défaut du stop, export enrichi avec mêmes colonnes pour toutes les lignes).
+
+
 ## v4.671 — Fiche : « lecture courte » par cadre (affichage et mesure seulement)
 
 **Demande (24/12 19:38)** : la fiche PAXG de 19:28 ne correspondait pas au graphique ; pour un scalp, il faut anticiper avec les bougies récentes (Daily, H4, H1, M15), pas lire 150-260 bougies qui bloquent tout sur la tendance ; tous les modes ont besoin de leur propre lecture.

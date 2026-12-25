@@ -1311,7 +1311,9 @@ ADVANCED_SETTINGS = {
     "TRENDF_MAX_TRADES":        {"label": "Tendance - positions simultanees au plus", "default": 3},
     "TRENDF_STOP_ATR":          {"label": "Tendance - distance du stop suiveur (multiple de l ATR H4)", "default": 3.0},
     "TRENDF_MIN_STOP_PCT":      {"label": "Tendance - distance minimale du stop (% du prix)", "default": 0.8},
-    "TRENDF_MAX_STOP_PCT":      {"label": "Tendance - distance maximale du stop (% du prix)", "default": 6.0},
+    "TRENDF_MAX_STOP_PCT":      {"label": "Tendance - distance maximale du stop (% du prix) ; v4.672 : 4 au lieu de 6 (6 pertes à −3 % de prix ou pire = presque tout le déficit du 12 au 23/12) ; une valeur déjà enregistrée prime", "default": 4.0},
+    "TRENDF_REPLI_GARDE":       {"label": "Tendance - garde « rebond / repli profond » (v4.672) : 1 = pas d'entrée quand H1 est en rebond (short) ou en repli (long) profond, c'est-à-dire quand le segment en cours contre le trade a repris au moins TRENDF_REPLI_FRAC du dernier segment confirmé ; 0 = désactivée", "default": 1},
+    "TRENDF_REPLI_FRAC":        {"label": "Tendance - garde rebond profond : part du dernier segment confirmé (0,5 = 50 %)", "default": 0.5},
     "TRENDF_ENTRY_MODE":        {"label": "Tendance - 0 = entree des que la tendance est confirmee (momentum 1 h) ; 1 = exige en plus une cassure du plus haut/bas des N dernieres heures", "default": 0},
     "TRENDF_BREAK_BARS":        {"label": "Tendance - mode cassure : nombre de bougies 1 h de reference", "default": 12},
     "TRENDF_MIN_FLOW":          {"label": "Tendance - flux de transactions minimal dans le sens du trade (0 a 1)", "default": 0.2},
@@ -1595,7 +1597,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"CASSURE_ON","CASSURE_REBOND_ON","WS_FAST_CTX_ON","WS_SOFT_RESUB_ON","TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"CASSURE_ON","CASSURE_REBOND_ON","WS_FAST_CTX_ON","WS_SOFT_RESUB_ON","TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","TRENDF_REPLI_GARDE","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1746,6 +1748,10 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 0 et 10 %"
     if key == "TRENDF_LOCK2_ARM_PCT" and not (value == 0 or 1 <= value <= 50):
         return False, "0 (desactive) ou entre 1 et 50 %"
+    if key == "TRENDF_REPLI_GARDE" and value not in (0, 1):
+        return False, "0 ou 1"
+    if key == "TRENDF_REPLI_FRAC" and not 0.2 <= value <= 1.5:
+        return False, "entre 0,2 et 1,5"
     if key == "TRENDF_STRUCT_EXIT_ON" and value not in (0, 1):
         return False, "0 ou 1"
     if key == "TRENDF_STRUCT_BARS" and not 6 <= value <= 120:
@@ -2752,6 +2758,18 @@ def get_strategy_performance_trades(strategy: str, email: str = Depends(require_
                      "ouverture": t.get("created_at"), "fermeture": t.get("closed_at"), "entree": t.get("entry_price"), "sortie": t.get("exit_price"),
                      "taille_usd": t.get("size_usd"), "levier": t.get("leverage"), "pnl_brut": round(gross, 4), "frais": round(fee, 4),
                      "net": round(_row_pnl(t), 4), "pic_gain_pct": t.get("peak_pnl_pct"), "creux_pct": t.get("pnl_min_pct"), "motif": t.get("reason")})
+    if strategy == "trend_follow":      # v4.672 : export Tendance enrichi (creux du trade, gain apres la sortie, contexte H1 / M5 / flux) depuis trendf_events ; meme jeu de colonnes pour toutes les lignes
+        try:
+            ev = {e.get("trade_uid"): e for e in db.trendf_events_since(0, 5000) if e.get("trade_uid")}
+        except Exception:
+            ev = {}
+        _x = ("hold_h", "peak_pct", "trough_pct", "fin1h", "fin4h", "fin24h", "after_mfe", "after_mae", "obs_h1_gain", "obs_h1_pic", "obs_m5_gain", "obs_flux_gain", "obs_h4_gain", "obs_etat_sortie")
+        for r, t in zip(rows, [t for t in all_closed if (t.get("strategy") or "forex") == strategy]):
+            e = ev.get(t.get("trade_uid")) or {}
+            if r.get("creux_pct") in (None, "") and e.get("trough_pct") is not None:
+                r["creux_pct"] = e.get("trough_pct")
+            for k in _x:
+                r["ev_" + k] = e.get(k)
     rows.reverse()      # le plus recent d'abord
     return {"strategy": strategy, "n": len(rows), "net": round(sum(r["net"] for r in rows), 4), "since": db.get_meta("stats_reset_at"), "trades": rows}
 
@@ -6090,7 +6108,7 @@ def supsw_export(days: int = Query(60, ge=1, le=120), email: str = Depends(requi
 
 
 # ───────────────── v4.365 — TENDANCE CONFIRMEE (paper) : suivi, statistiques, export ─────────────────
-_TRENDF_KEYS = ("TRENDF_ADVERSE_CAP_PCT", "TRENDF_STRUCT_EXIT_ON", "TRENDF_STRUCT_BARS", "TRENDF_ALLOW_SHORT", "TRENDF_RISK_PCT", "TRENDF_MAX_NOTIONAL_USD", "TRENDF_LEVERAGE", "TRENDF_MAX_TRADES", "TRENDF_STOP_ATR",
+_TRENDF_KEYS = ("TRENDF_REPLI_GARDE", "TRENDF_REPLI_FRAC", "TRENDF_ADVERSE_CAP_PCT", "TRENDF_STRUCT_EXIT_ON", "TRENDF_STRUCT_BARS", "TRENDF_ALLOW_SHORT", "TRENDF_RISK_PCT", "TRENDF_MAX_NOTIONAL_USD", "TRENDF_LEVERAGE", "TRENDF_MAX_TRADES", "TRENDF_STOP_ATR",
                 "TRENDF_MIN_STOP_PCT", "TRENDF_MAX_STOP_PCT", "TRENDF_ENTRY_MODE", "TRENDF_BREAK_BARS", "TRENDF_MIN_FLOW", "TRENDF_MAX_EXT_ATR",
                 "TRENDF_MAX_SPREAD_PCT", "TRENDF_MAX_HOLD_DAYS", "TRENDF_COOLDOWN_SEC", "TRENDF_EXIT_H4_REVERSE",
                 "TRENDF_SCALP_UNIVERSE", "TRENDF_IGNORE_RESERVE", "TRENDF_REQUIRE_H1", "TRENDF_EXIT_H1", "TRENDF_LOCK_ARM_PCT", "TRENDF_LOCK_GIVEBACK_PCT", "TRENDF_BE_ARM_PCT", "TRENDF_TRAIL_ARM_PCT", "TRENDF_TRAIL_TOL_PCT", "TRENDF_LOCK2_ARM_PCT", "TRENDF_LOCK2_FRAC", "TRENDF_FIXED_NOTIONAL_USD")

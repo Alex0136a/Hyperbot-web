@@ -131,3 +131,16 @@ def lock_stops(side, entry, best, peak_pct, current_sl, be_arm, trail_arm, trail
             new, stage = cand, "lock2"
     return new, stage
 
+
+
+def repli_contre(zz, side, frac=0.5):
+    """v4.672 : REBOND / REPLI PROFOND CONTRE le trade sur H1. zz = mtf_analysis.zigzag_features(H1). Vrai si le segment en cours va contre le sens du trade
+    (rebond pour un short, repli pour un long) et a deja repris au moins `frac` (50 %) du dernier segment confirme : la structure confirmee a du retard, le
+    mouvement contre le trade est deja bien avance. Retourne un dict de details, ou None."""
+    if not zz:
+        return None
+    leg, lp, pv = zz.get("leg"), abs(zz.get("leg_pct") or 0), zz.get("prev_pct")
+    contre = (side == "short" and leg == 1) or (side == "long" and leg == -1)
+    if contre and pv and pv > 0 and lp >= frac * pv:
+        return {"leg_pct": zz.get("leg_pct"), "depuis": zz.get("pp"), "part_pct": round(lp / pv * 100)}
+    return None

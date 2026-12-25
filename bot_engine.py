@@ -48,7 +48,7 @@ import queue
 # Incrementer a chaque modification importante
 # Visible dans le header du dashboard pour identifier
 # exactement quelle version tourne sans ambiguite
-BOT_VERSION = "4.671"
+BOT_VERSION = "4.672"
 BOT_BUILD   = "2026-10-14-a"  # incremente a chaque correctif — visible dans les logs
                                # pour confirmer sans ambiguite quelle version tourne
 # Historique :
@@ -1525,7 +1525,9 @@ PROFILE_SWING = {
     "TRENDF_MAX_TRADES": 3,
     "TRENDF_STOP_ATR": 3.0,               # distance du stop suiveur = N x ATR H4
     "TRENDF_MIN_STOP_PCT": 0.8,
-    "TRENDF_MAX_STOP_PCT": 6.0,
+    "TRENDF_MAX_STOP_PCT": 4.0,           # v4.672 : 6 -> 4 (test : 6 pertes a -3 % de prix ou pire = presque tout le deficit du 12 au 23/12 ; une valeur deja enregistree dans la config prime)
+    "TRENDF_REPLI_GARDE": 1,              # v4.672 : 1 = pas d entree Tendance quand H1 est en rebond (short) / repli (long) PROFOND : le segment en cours a repris >= TRENDF_REPLI_FRAC du dernier segment confirme
+    "TRENDF_REPLI_FRAC": 0.5,
     "TRENDF_ENTRY_MODE": 0,               # 0 = entre des que la tendance est confirmee (momentum + flux) ; 1 = exige en plus une cassure
     "TRENDF_BREAK_BARS": 12,              # mode 1 : cassure du plus haut/bas des N dernieres heures
     "TRENDF_MIN_FLOW": 0.2,               # flux de transactions minimal dans le sens du trade (absent = on laisse passer)
@@ -12551,7 +12553,7 @@ class BotEngine:
             "max_notional": float(c.get("TRENDF_MAX_NOTIONAL_USD", 60.0)), "lev": max(int(c.get("TRENDF_LEVERAGE", 3)), 1),
             "live_max": float(c.get("TRENDF_LIVE_MAX_NOTIONAL_USD", 15.0)),
             "max_trades": int(c.get("TRENDF_MAX_TRADES", 3)), "stop_atr": float(c.get("TRENDF_STOP_ATR", 3.0)),
-            "min_stop": float(c.get("TRENDF_MIN_STOP_PCT", 0.8)), "max_stop": float(c.get("TRENDF_MAX_STOP_PCT", 6.0)),
+            "min_stop": float(c.get("TRENDF_MIN_STOP_PCT", 0.8)), "max_stop": float(c.get("TRENDF_MAX_STOP_PCT", 4.0)), "repli_garde": int(c.get("TRENDF_REPLI_GARDE", 1)), "repli_frac": float(c.get("TRENDF_REPLI_FRAC", 0.5)),
             "entry_mode": int(c.get("TRENDF_ENTRY_MODE", 0)), "break_bars": max(int(c.get("TRENDF_BREAK_BARS", 12)), 3),
             "min_flow": float(c.get("TRENDF_MIN_FLOW", 0.2)), "max_ext": float(c.get("TRENDF_MAX_EXT_ATR", 0.0)),
             "max_spread": float(c.get("TRENDF_MAX_SPREAD_PCT", 0.05)), "hold_days": float(c.get("TRENDF_MAX_HOLD_DAYS", 30)),
@@ -12952,7 +12954,17 @@ class BotEngine:
         snap.update({"side": side, "flow": flow, "ext": ext})
         ctx = self._supsw_context(ticker, v, price)
         blocker = None
-        if flow is not None and ((side == "long" and flow < req) or (side == "short" and flow > req)):
+        _rg = None
+        if K.get("repli_garde"):                  # v4.672 : rebond / repli profond contre le trade sur H1 (lecture ZigZag a 2 ATR, meme principe que la fiche v4.669)
+            try:
+                _c1h_z = self._mtf_candles(ticker, "1h", 150)
+                _rg = trf.repli_contre(mtf.zigzag_features(_c1h_z[-150:], price), side, K.get("repli_frac", 0.5)) if _c1h_z and len(_c1h_z) >= 60 else None
+            except Exception:
+                _rg = None
+        if _rg:
+            blocker = (f"{'rebond' if side == 'short' else 'repli'} H1 profond contre le trade : segment {_rg['leg_pct']} % depuis {_rg['depuis']}, "
+                       f"soit {_rg['part_pct']} % du dernier segment confirme (minimum {int(K.get('repli_frac', 0.5) * 100)} %)")
+        elif flow is not None and ((side == "long" and flow < req) or (side == "short" and flow > req)):
             blocker = f"flux {flow:+.2f} pas assez dans le sens du trade (minimum {req:+.2f})"
         elif K["max_ext"] > 0 and ext is not None and ext > K["max_ext"]:
             blocker = f"entree trop tardive : prix a {ext:.1f} ATR Daily de sa moyenne (maximum {K['max_ext']})"
@@ -13271,7 +13283,7 @@ class BotEngine:
             db.trendf_record_exit(trade_uid, {
                 "exit_ts": int(time.time() * 1000), "exit_price": exit_px, "exit_reason": reason,
                 "pnl_pct": round(sgn * (exit_px / entry - 1) * 100, 4), "hold_h": round((time.time() - tf["opened_ts"]) / 3600, 2),
-                "peak_pct": round(tf.get("peak_pct", 0.0), 4), "d1_trend_exit": d1_label, "h4_trend_exit": h4_label,
+                "peak_pct": round(tf.get("peak_pct", 0.0), 4), "trough_pct": round(float(tf.get("trough_pct", 0.0)), 4), "d1_trend_exit": d1_label, "h4_trend_exit": h4_label,
                 **self._trendf_obs_summary(tf)})
         except Exception as e:
             print(f"[TENDANCE] enregistrement de la sortie ignore : {e}")
