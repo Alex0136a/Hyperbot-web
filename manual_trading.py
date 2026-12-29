@@ -26,6 +26,8 @@ En perp live, le SL choisi est aussi pose en ORDRE NATIF sur Hyperliquid
 (protection meme si le bot est arrete). En SPOT, la protection est geree par
 le bot uniquement.
 """
+import hashlib
+import json
 import re
 import threading
 import time
@@ -83,6 +85,8 @@ class ManualTrading:
         self.items = {}           # id -> dict (ordres programmes + positions ouvertes)
         self._busy = set()        # ids en cours d execution (ouverture/fermeture)
         self._fire_busy = set()   # v4.343 : ordres programmes en cours de declenchement (controle de tendance)
+        self._hist_cache = {}     # v4.677 : cache de l'historique (voir _hist_entry)
+        self._hist_lock = threading.Lock()
         self._push_busy = set()   # v4.343 : mises a jour du SL natif en cours (verrou progressif)
         self._trend_last = {}     # v4.343 : id -> derniere verification de la regle de sortie sur tendance
         self._last_persist = {}
@@ -2866,7 +2870,45 @@ class ManualTrading:
                                         else self.get_opportunity(item["strategy_source"], item["ticker"], item["direction"]) is not None)
         return out
 
+    # v4.677 : CACHE SERVEUR de l'historique. /api/manual/state (toutes les 4 s) relisait et decodait 600 lignes JSON dans la base a CHAQUE appel et renvoyait ~1 Mo : 78 % du trafic sortant
+    # (279,7 Mo sur 357 Mo, mesure v4.605). Les lignes sont maintenant recalculees au plus toutes les 8 s (20 s pour l'historique complet) et partagees ; une version (empreinte du contenu)
+    # permet de ne renvoyer l'historique que s'il a change. Aucun effet sur les decisions. invalidate_history() vide le cache (suppression / import).
+    _HIST_TTL = {False: 8.0, True: 20.0}
+
+    def invalidate_history(self):
+        self._hist_cache.clear()
+
+    def _hist_entry(self, full=False):
+        now = time.time()
+        with self._hist_lock:
+            e = self._hist_cache.get(full)
+            if e and now - e["ts"] < self._HIST_TTL[full]:
+                return e
+        rows = self._history_rows_raw(full=full)
+        ver = None
+        if not full:
+            try:
+                ver = hashlib.md5(json.dumps(rows, default=str, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+            except Exception:
+                ver = str(int(now * 1000))
+        e = {"ts": now, "rows": rows, "ver": ver, "stop_post": None}
+        if not full:
+            try:      # v4.539 : que fait le prix apres un stop loss / une fermeture a la main en perte des trades Swing Support (observation)
+                its = []
+                for d in rows:
+                    if d.get("strategy_source") == "swing_support" and (d.get("post_stop") or {}).get("ok"):
+                        its.append(("Swing Support — stops loss" if str(d.get("reason") or "").startswith("STOP LOSS") else "Swing Support — fermés à la main en perte", d))
+                e["stop_post"] = scalp_crypto.post_stop_summary(its)
+            except Exception:
+                e["stop_post"] = {}
+        with self._hist_lock:
+            self._hist_cache[full] = e
+        return e
+
     def _history_rows(self, full=False):
+        return self._hist_entry(full)["rows"]
+
+    def _history_rows_raw(self, full=False):
         """v4.578 : lignes de l historique. full=False : 300 par mode (page legere, sondee toutes les 4 s). full=True : tout le gel (Scalp 1500, Auto zone 800, autres paper 300, live 300), lu a la demande."""
         history = []
         cnt = {}        # v4.425 : 100 derniers PAR MODE (le paper du Scalp ne doit pas noyer le live)
@@ -2900,18 +2942,11 @@ class ManualTrading:
             history.append(d)
         return history
 
-    def snapshot(self):
+    def snapshot(self, hv=None, hist=True):
         with self.lock:
             items = [self.public(i) for i in self.items.values()]
-        history = self._history_rows()
-        try:      # v4.539 : que fait le prix apres un stop loss / une fermeture a la main en perte des trades Swing Support (observation)
-            its = []
-            for d in history:
-                if d.get("strategy_source") == "swing_support" and (d.get("post_stop") or {}).get("ok"):
-                    its.append(("Swing Support — stops loss" if str(d.get("reason") or "").startswith("STOP LOSS") else "Swing Support — fermés à la main en perte", d))
-            stop_post = scalp_crypto.post_stop_summary(its)
-        except Exception:
-            stop_post = {}
+        he = self._hist_entry(False)
+        stop_post = he.get("stop_post") or {}
         w = self._wallet() or ""
         return {
             "stop_post": stop_post,
@@ -2919,7 +2954,8 @@ class ManualTrading:
             "opportunities": self.list_opportunities(),
             "scheduled": [i for i in items if i["status"] == "scheduled"],
             "positions": [i for i in items if i["status"] in ("open", "opening", "closing")],
-            "history": history,
+            **({"history": he["rows"]} if (hist and hv != he["ver"]) else {}),      # v4.677 : l'historique n'est renvoye que s'il a change (hv = derniere version connue du client) ; hist=0 : jamais
+            "hist_ver": he["ver"],
             "live_available": self.bot.exchange is not None and bool(self._wallet()),
             "opportunity_ttl_sec": self._ttl(),
         }

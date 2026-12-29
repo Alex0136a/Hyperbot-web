@@ -2720,6 +2720,22 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.677 — Coûts Railway : trafic sortant réduit (compression, historique en cache, flux léger) — 28/12/2026
+
+**Pourquoi.** Les 6 factures Railway (juil. → déc.) : 5,00 $, 18,76 $, 15,84 $, 16,66 $, 31,07 $, 43,17 $. Le réseau sortant passe de 2,43 $ (sept.–oct.) à 10,83 $ puis 18,12 $ (≈ 362 Go, 12 Go par jour) ; la mémoire moyenne monte d'environ 0,5 Go par mois (0,5 → 1,0 → 1,4 Go) ; le CPU est stable (≈ 0,53 vCPU, 10,6 $). Relevé du compteur de la v4.605 (fenêtre d'état) : 357,3 Mo envoyés depuis le démarrage (1 129 Mo/h), dont `/api/manual/state` 279,7 Mo (286 appels × 1 001 Ko, soit 78 %) et `/api/manual/history_full` 37,2 Mo (19 appels × 2 005 Ko). Aucune compression n'existait (sauf l'historique complet, compressé à la main).
+
+**Changements (aucun effet sur les décisions, les stops ni les trades ; trades live jamais touchés).**
+1. **Compression gzip** de toutes les réponses JSON de 1 Ko ou plus (`GZipMiddleware`, niveau 5), placée avant le compteur d'octets : le compteur de la fenêtre d'état mesure donc ce qui est réellement envoyé.
+2. **Cache serveur de l'historique manuel** : les lignes (300 live + 300 paper, avant : relues et décodées dans la base à CHAQUE appel de 4 s) sont recalculées au plus toutes les 8 s ; l'historique complet compressé est gardé 20 s. Suppression et import d'historique vident le cache.
+3. **Flux de 4 s allégé** : `/api/manual/state?hv=<version>` ne renvoie l'historique que si son contenu a changé (version = empreinte MD5). Sans changement, la réponse ne contient plus que les positions et ordres (≈ quelques Ko). `?hist=0` : jamais d'historique (utilisé par le relevé de 15 s qui ne lit que les positions). L'interface garde l'historique précédent quand le serveur ne le renvoie pas.
+4. **Pause quand l'onglet est masqué** : 15 relevés périodiques (tous ceux qui appellent une fonction à intervalle fixe, sauf l'horloge d'une seconde) ne partent plus tant que l'onglet est masqué ; les relevés reprennent au tick suivant.
+
+**Contrôles.** Cache et version : 6 scénarios OK (historique renvoyé / non renvoyé / `hist=0` / mauvaise version / nouveau trade après invalidation et après expiration). Compression : réponse identique une fois décompressée ; historique complet non recompressé ; compteur d'octets = octets compressés. Banc de la fiche : 23 fiches, 0 problème.
+
+**À relever après 24 h** (fenêtre d'état) : « Trafic sortant » (Mo/h) et « Routes les plus lourdes » ; objectif : `/api/manual/state` bien en dessous de 100 Ko en moyenne.
+
+**Pas traité ici (à décider avec les relevés)** : la mémoire. Les « plus gros postes » estimés comptent plusieurs fois le même objet (manual.bot, scalp.bot et zones.bot = 26,1 Mo chacun) : ils expliquent environ 100 Mo sur 718 Mo. La base fait 168,5 Mo pour 238 Mo de disque libre : à surveiller.
+
 ## v4.676 — Alertes de la fiche : trades live = tout changement ; autres cas = vert ou avantage net
 
 Remplace la règle de la v4.675 (toute couleur qui change pour les 10 actifs suivis). Lecture seule, aucun ordre, aucune décision du bot modifiée ; les trades live ne sont jamais touchés (le module ne fait que lire la liste des trades ouverts).

@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.676";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.677";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -835,7 +835,7 @@ function LiveSyncCard({ token }) {
   const [r, setR] = useState(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => { try { setR(await apiCall("/api/live-sync","GET",null,token)); } catch(e) { setR({error:e.message}); } }, [token]);
-  useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); const t = setInterval(()=>{ if (!document.hidden) load(); }, 30000); return () => clearInterval(t); }, [load]);
   const run = async () => { setBusy(true); try { setR(await apiCall("/api/live-sync/run","POST",null,token)); } catch(e) { alert(e.message); } setBusy(false); };
   const cell = {padding:"5px 7px",fontSize:11,borderBottom:"1px solid #131d33",whiteSpace:"nowrap",color:"#e2e8f0",textAlign:"left"};
   const color = st => st==="ok"?"#22c55e":st==="sens oppose"?"#ef4444":"#fbbf24";
@@ -908,7 +908,7 @@ function PushPanel({ token, onPrepare }) {
   };
   const [hist, setHist] = useState(null);
   const loadHist = useCallback(async () => { try { const r = await apiCall("/api/push/history?limit=50","GET",null,token); setHist(r.items); } catch(e) { setMsg(e.message); } }, [token]);
-  useEffect(() => { if (hist === null) return; const t = setInterval(loadHist, 30000); return () => clearInterval(t); }, [hist === null, loadHist]);
+  useEffect(() => { if (hist === null) return; const t = setInterval(()=>{ if (!document.hidden) loadHist(); }, 30000); return () => clearInterval(t); }, [hist === null, loadHist]);
   const [chk, setChk] = useState([]);                     // alertes cochees (identifiants)
   const delHist = async (ids, everything) => {
     try { const r = await apiCall("/api/push/history/delete","POST",{ ids, everything },token); setHist(r.items); setChk([]); } catch(e) { setMsg(e.message); } };
@@ -1094,7 +1094,7 @@ function AssetSummaryModal({ ticker, token, onClose, onPrepare }) {
       first = false;
     };
     setD(null); setLoading(true); load();
-    const iv = setInterval(load, 15000);
+    const iv = setInterval(()=>{ if (!document.hidden) load(); }, 15000);
     const esc = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", esc);
     return () => { alive = false; clearInterval(iv); window.removeEventListener("keydown", esc); };
@@ -1204,7 +1204,7 @@ function ConfluencePanel({ token }) {
   const [days, setDays] = useState("16"), [n, setN] = useState("30");
   const [msg, setMsg] = useState("");
   const load = useCallback(async () => { try { setR(await apiCall("/api/scalp/confluence","GET",null,token)); } catch(e) {} }, [token]);
-  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); const t = setInterval(()=>{ if (!document.hidden) load(); }, 5000); return () => clearInterval(t); }, [load]);
   const start = async () => {
     setMsg("");
     try { const x = await apiCall("/api/scalp/confluence/backtest","POST",{days:parseFloat(String(days).replace(",","."))||14, n:parseInt(n)||30},token);
@@ -1255,7 +1255,7 @@ function ScalpPanel({ token }) {
       setVals(v => Object.keys(v).length ? v : Object.fromEntries(Object.entries(r.config||{}).filter(([k])=>k!=="SCALP_HOURS_UTC"&&k!=="SCALP_ENABLED"&&k!=="SCALP_MODE")));
       setHours(h => h===""&&r.config ? (r.config.SCALP_HOURS_UTC||"") : h);
     } catch(e) { setErr(e.message); } }, [token]);
-  useEffect(() => { load(); const t = setInterval(load, 6000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); const t = setInterval(()=>{ if (!document.hidden) load(); }, 6000); return () => clearInterval(t); }, [load]);
   const send = async (body, okMsg) => { try { await apiCall("/api/scalp/config","POST",body,token); if (okMsg) alert(okMsg); load(); } catch(e) { alert(e.message); } };
   const FLX_K = ["a5","a15","a30","n15","net15","big15","v30","m30"];                // v4.599 : flux AVANT (part d'achats agressifs 5/15/30 min, transactions, net USD, gros ordres, instabilite, plus grosse transaction)
   const FLX_AP = ["a15","a30","a60","net15","net30","net60","big60"];                // v4.599 : flux APRES une rupture (15/30/60 min)
@@ -1917,15 +1917,18 @@ function ManualTradingTab({ token, prep, onPrepDone }) {
   const [histTab, setHistTab] = useState("live");     // v4.425 — historique : onglet LIVE / PAPER
   const [histSel, setHistSel] = useState({});            // v4.426 — lignes cochees pour suppression
 
+  const hvRef = useRef(null);      // v4.677 : derniere version de l'historique recue ; le serveur ne renvoie l'historique que s'il a change (avant : ~1 Mo toutes les 4 s)
   const load = useCallback(async () => {
-    try { setSt(await apiCall("/api/manual/state","GET",null,token)); setErr(""); apiCall("/api/zone-orders","GET",null,token).then(setZo).catch(()=>{}); }
+    try { const r = await apiCall("/api/manual/state"+(hvRef.current?("?hv="+encodeURIComponent(hvRef.current)):""),"GET",null,token);
+      if (r && r.history === undefined) setSt(p=>p?{...r, history:p.history||[]}:{...r, history:[]}); else { hvRef.current = (r&&r.hist_ver)||null; setSt(r); }
+      setErr(""); apiCall("/api/zone-orders","GET",null,token).then(setZo).catch(()=>{}); }
     catch(e) { setErr(e.message); }
   }, [token]);
-  useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); const t = setInterval(()=>{ if (!document.hidden) load(); }, 4000); return () => clearInterval(t); }, [load]);
   // v4.578 : historique COMPLET (le flux de 4 s ne garde que 300 trades paper) : lu a la demande, puis toutes les 60 s ; les lignes fraiches du flux de 4 s priment
   const [histFull, setHistFull] = useState(null);
   const loadHistFull = useCallback(async () => { try { const r = await apiCall("/api/manual/history_full","GET",null,token); if(r && r.history) setHistFull(r.history); } catch(e) {} }, [token]);
-  useEffect(() => { loadHistFull(); const t = setInterval(loadHistFull, 60000); return () => clearInterval(t); }, [loadHistFull]);
+  useEffect(() => { loadHistFull(); const t = setInterval(()=>{ if (!document.hidden) loadHistFull(); }, 60000); return () => clearInterval(t); }, [loadHistFull]);
 
   const loadProposal = async (opp, market, preset) => {
     try {
@@ -2628,7 +2631,7 @@ function App() {
   const loadSwingStats = async () => { try { setSwingStats(await apiCall(`/api/swing/stats?days=${swingDays}`,"GET",null,token)); } catch(e) { alert("Erreur : "+e.message); } };
   // v4.358 — trades MANUELS dans les volets Accumulation (shorts) et Spot-Accum (longs) de TRADES P/L
   const [manualPL, setManualPL] = useState(null);
-  const loadManualPL = useCallback(async () => { try { setManualPL(await apiCall("/api/manual/state","GET",null,token)); } catch(e) {} }, [token]);
+  const loadManualPL = useCallback(async () => { try { setManualPL(await apiCall("/api/manual/state?hist=0","GET",null,token)); } catch(e) {} }, [token]);
   // v4.353 — scalp Forex (paper) : profil, etat, statistiques du journal
   const [scalpProf, setScalpProf] = useState(null);
   const [scalpSt, setScalpSt] = useState(null);
@@ -2638,10 +2641,10 @@ function App() {
   const [srv, setSrv] = useState(null);
   const [srvOpen, setSrvOpen] = useState(false);
   const loadSrv = async () => { try { setSrv(await apiCall("/api/server/status","GET",null,token)); } catch(e) {} };
-  useEffect(() => { loadSrv(); const id = setInterval(loadSrv, 15000); return () => clearInterval(id); }, [token]);
+  useEffect(() => { loadSrv(); const id = setInterval(()=>{ if (!document.hidden) loadSrv(); }, 15000); return () => clearInterval(id); }, [token]);
   const [nosigAck, setNosigAck] = useState(() => { try { return JSON.parse(localStorage.getItem("hb_nosig_ack") || "null"); } catch(e) { return null; } });
   const loadNosig = async () => { try { setNosig(await apiCall("/api/scalp/nosig","GET",null,token)); } catch(e) {} };
-  useEffect(() => { loadNosig(); const id = setInterval(loadNosig, 20000); return () => clearInterval(id); }, [token]);
+  useEffect(() => { loadNosig(); const id = setInterval(()=>{ if (!document.hidden) loadNosig(); }, 20000); return () => clearInterval(id); }, [token]);
   const ackNosig = () => { const a = {episode: nosig && nosig.episode, ts: Date.now()}; setNosigAck(a); try { localStorage.setItem("hb_nosig_ack", JSON.stringify(a)); } catch(e) {} };
   const showNosig = !!(nosig && nosig.active && !(nosigAck && nosigAck.episode === nosig.episode && Date.now() - nosigAck.ts < 3600000));
   const [scalpStats, setScalpStats] = useState(null);
@@ -2653,7 +2656,7 @@ function App() {
   useEffect(() => { loadScalpProf(); loadScalpSt(); }, []);
   useEffect(() => {
     if (!scalpSt || !scalpSt.enabled) return;
-    const id = setInterval(loadScalpSt, 30000);
+    const id = setInterval(()=>{ if (!document.hidden) loadScalpSt(); }, 30000);
     return () => clearInterval(id);
   }, [scalpSt && scalpSt.enabled]);
   // v4.352 — profil Swing (tendance Daily, figures H4)
@@ -2677,7 +2680,7 @@ function App() {
   useEffect(() => { loadFlow(); loadCards(); }, []);
   useEffect(() => {
     if (!cardsSt || cardsSt.state !== "running") return;
-    const id = setInterval(loadCards, 5000);
+    const id = setInterval(()=>{ if (!document.hidden) loadCards(); }, 5000);
     return () => clearInterval(id);
   }, [cardsSt && cardsSt.state]);
   // v4.348 — profil d activite Spot-Accum / Accumulation
@@ -2736,13 +2739,13 @@ function App() {
   useEffect(() => {
     if (!token || tab!=="paper" || paperSubTab!=="trend_tab") return;
     loadTrendSt();
-    const id = setInterval(loadTrendSt, 30000);
+    const id = setInterval(()=>{ if (!document.hidden) loadTrendSt(); }, 30000);
     return () => clearInterval(id);
   }, [token, tab, paperSubTab]);
   useEffect(() => {
     if (!token || tab!=="paper" || !(paperSubTab==="accumulation" || paperSubTab==="spot_accumulation")) return;
     loadManualPL();
-    const id = setInterval(loadManualPL, 15000);
+    const id = setInterval(()=>{ if (!document.hidden) loadManualPL(); }, 15000);
     return () => clearInterval(id);
   }, [token, tab, paperSubTab]);
   const [strategyPerf, setStrategyPerf] = useState({});
@@ -3008,7 +3011,7 @@ function App() {
     if (!(modes.includes(paperSubTab) || paperSubTab === "performance")) return;
     const refresh = () => paperSubTab === "performance" ? loadAllStrategyPerformance(true) : loadStrategyPerformance(paperSubTab, true);
     refresh();
-    const id = setInterval(refresh, 60000);
+    const id = setInterval(()=>{ if (!document.hidden) refresh(); }, 60000);
     return () => clearInterval(id);
   }, [paperSubTab, token]);
 
@@ -3063,7 +3066,7 @@ function App() {
   useEffect(() => {
     if(token) {
       loadData();
-      const id = setInterval(loadData, 5000);
+      const id = setInterval(()=>{ if (!document.hidden) loadData(); }, 5000);
       return () => clearInterval(id);
     }
   }, [token, loadData]);

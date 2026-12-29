@@ -371,6 +371,16 @@ class _ByteCounter:
                 pass
 
 
+# v4.677 : COMPRESSION GZIP des reponses (JSON >= 1 Ko). Avant : aucune compression, /api/manual/state pesait ~1 Mo par appel (toutes les 4 s). Ajoutee AVANT le compteur d'octets :
+# le compteur (plus externe) mesure donc les octets reellement envoyes. Les reponses deja compressees a la main (historique complet) ne sont pas recompressees.
+try:
+    from starlette.middleware.gzip import GZipMiddleware as _GZip
+    try:
+        app.add_middleware(_GZip, minimum_size=1000, compresslevel=5)
+    except TypeError:
+        app.add_middleware(_GZip, minimum_size=1000)
+except Exception as _e_gz:
+    print(f"[GZIP] compression indisponible : {type(_e_gz).__name__}: {_e_gz}")
 app.add_middleware(_ByteCounter)
 
 
@@ -3610,16 +3620,23 @@ def _manual_call(fn, *args):
 
 
 @app.get("/api/manual/state")
-def manual_state(email: str = Depends(require_user)):
-    return bot.manual.snapshot()
+def manual_state(hv: Optional[str] = None, hist: int = 1, email: str = Depends(require_user)):
+    """v4.677 : hv = derniere version de l'historique connue du client (l'historique n'est renvoye que s'il a change) ; hist=0 : jamais d'historique (positions seulement)."""
+    return bot.manual.snapshot(hv=hv, hist=bool(hist))
 
 
 @app.get("/api/manual/history_full")
 def manual_history_full(email: str = Depends(require_user)):
     """v4.578 : historique complet (affichage / export CSV seulement : aucune decision de trading). Compresse a la main (gzip) : plusieurs milliers de lignes."""
     import gzip as _gz
-    raw = json.dumps({"history": bot.manual._history_rows(full=True)}, default=str).encode("utf-8")
-    return Response(content=_gz.compress(raw, 5), media_type="application/json", headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"})
+    ent = bot.manual._hist_cache.get("full_gz")      # v4.677 : octets compresses gardes 20 s (le meme historique etait recalcule et recompresse a chaque appel)
+    if ent and time.time() - ent[0] < 20:
+        gz = ent[1]
+    else:
+        raw = json.dumps({"history": bot.manual._history_rows(full=True)}, default=str).encode("utf-8")
+        gz = _gz.compress(raw, 5)
+        bot.manual._hist_cache["full_gz"] = (time.time(), gz)
+    return Response(content=gz, media_type="application/json", headers={"Content-Encoding": "gzip", "Cache-Control": "no-store"})
 
 
 # ── v4.421 — Mode Scalp crypto ──────────────────────────────────────────────
@@ -4730,6 +4747,10 @@ def manual_history_delete(body: ManualHistDeleteBody, email: str = Depends(requi
         raise HTTPException(400, "Trop d elements a la fois (1000 au maximum).")
     n = db.manual_delete_finished(body.ids)
     try:
+        bot.manual.invalidate_history()      # v4.677
+    except Exception:
+        pass
+    try:
         bot.manual.scalp._stats_cache = (0, None, None)      # les statistiques du Scalp sont recalculees depuis cet historique
     except Exception:
         pass
@@ -4740,7 +4761,9 @@ def manual_history_delete(body: ManualHistDeleteBody, email: str = Depends(requi
 def manual_history_import_hl(days: int = 10, email: str = Depends(require_user)):
     """v4.443 — compare l historique Live du bot aux remplissages Hyperliquid et ajoute les trades manquants."""
     try:
-        return bot.manual.import_missing_from_hl(max(1, min(int(days), 30)))
+        _r = bot.manual.import_missing_from_hl(max(1, min(int(days), 30)))
+        bot.manual.invalidate_history()      # v4.677
+        return _r
     except Exception as e:
         raise HTTPException(500, f"{type(e).__name__}: {e}")
 
