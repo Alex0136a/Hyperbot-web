@@ -2559,7 +2559,7 @@ class ManualTrading:
                         _bx["m1"] = round((time.time() - float(item.get("opened_at") or time.time())) / 60, 1)      # minutes depuis l ouverture au 1er passage a -1 %
             except Exception:
                 pass
-        if item.get("mode") != "live" and "fiche" not in item:      # v4.653 — OBSERVATION SEULE : couleur de la FICHE ACTIF (long / short) au moment de l ouverture, pour mesurer le taux de reussite reel par couleur
+        if "fiche" not in item:      # v4.653 — OBSERVATION SEULE : couleur de la FICHE ACTIF (long / short) au moment de l ouverture, pour mesurer le taux de reussite reel par couleur. v4.678 : aussi pour les trades LIVE (lecture seule dans un fil a part : aucun ordre, aucun SL / TP touche)
             try:
                 _age = time.time() - float(item.get("opened_at") or time.time())
                 _pend = float(item.get("_fiche_pend") or 0)

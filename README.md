@@ -2720,6 +2720,16 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.678 — Fiche actif enregistrée à l'ouverture des trades LIVE (observation seule) — 29/12/2026
+
+**Déclencheur.** Historique live du 27 au 29/12 : 9 trades (+7,92 $ net, 8 gagnants / 1 perdant, tous des shorts) dont les colonnes `fiche_couleur`, `fiche_score`, `fiche_tendances`… étaient vides : la mémorisation de la fiche (v4.653) ne s'appliquait qu'aux trades paper.
+
+**Changement.** La fiche actif (couleur du sens du trade, score, tendances, lecture courte, délai de mesure) est maintenant aussi mémorisée pour les trades LIVE, dans un fil séparé qui ne fait que LIRE (même fonction `fiche_pour_trade`, cache de 60 s, un appel toutes les 4 s au plus, 3 essais, ouverture de plus de 15 min = « trop ancienne », comme en paper). Aucun ordre, aucun SL / TP, aucune taille touchés ; si la fiche est indisponible, rien n'est enregistré et le trade n'est pas affecté. Les colonnes de l'export historique (déjà présentes) se remplissent pour les nouveaux trades live ; les trades déjà clos restent vides. Les tests de couleurs (hypothèses de la fiche) continuent de n'utiliser que le paper.
+
+**Pour juger.** À partir de 20 à 40 trades live avec fiche : taux de réussite et net par couleur (sens du trade), par actif et par événement distinct (les trades simultanés d'une même baisse comptent pour un seul événement).
+
+**Contrôles.** Enregistrement d'une fiche en live OK, fiche indisponible sans erreur ni effet, test d'ouverture manuelle (9 contrôles) OK, cache de l'historique (v4.677) toujours OK.
+
 ## v4.677 — Coûts Railway : trafic sortant réduit (compression, historique en cache, flux léger) — 28/12/2026
 
 **Pourquoi.** Les 6 factures Railway (juil. → déc.) : 5,00 $, 18,76 $, 15,84 $, 16,66 $, 31,07 $, 43,17 $. Le réseau sortant passe de 2,43 $ (sept.–oct.) à 10,83 $ puis 18,12 $ (≈ 362 Go, 12 Go par jour) ; la mémoire moyenne monte d'environ 0,5 Go par mois (0,5 → 1,0 → 1,4 Go) ; le CPU est stable (≈ 0,53 vCPU, 10,6 $). Relevé du compteur de la v4.605 (fenêtre d'état) : 357,3 Mo envoyés depuis le démarrage (1 129 Mo/h), dont `/api/manual/state` 279,7 Mo (286 appels × 1 001 Ko, soit 78 %) et `/api/manual/history_full` 37,2 Mo (19 appels × 2 005 Ko). Aucune compression n'existait (sauf l'historique complet, compressé à la main).
