@@ -2264,6 +2264,55 @@ class ManualTrading:
             except Exception as e:
                 print(f"[MANUEL] Erreur suivi #{item.get('id')} : {type(e).__name__}: {e}")
 
+    def _post_apres_safe(self):
+        try:
+            self._post_apres_eval()
+        except Exception as e:
+            print(f"[POST-APRES] ignore : {type(e).__name__}: {e}")
+
+    PE_APRES_H = 6          # v4.673 : fenetre d observation apres la sortie (heures)
+
+    @staticmethod
+    def post_apres_calc(d, cs):
+        """v4.673 — MESURE SEULE. Que fait le prix APRES la sortie ? d : trade ferme (entry_price, exit_price, direction, closed_at) ; cs : bougies 5 min apres la sortie (anciennes d abord, cles t en ms, h, l, c).
+        Tout est en % du PRIX DE SORTIE, dans le sens du trade (positif = le trade aurait gagne plus en tenant) : mx_* = meilleur point atteint, mn_* = pire point, c_* = cloture, a +1 h / +3 h / +6 h."""
+        xp = float(d["exit_price"]); sg = 1 if d.get("direction") == "long" else -1; ca = float(d["closed_at"])
+        out = {"ok": True, "bars": len(cs)}
+        for h in (1, 3, 6):
+            w = [c for c in cs if c["t"] / 1000.0 < ca + h * 3600]
+            if not w:
+                out.update({f"mx{h}": None, f"mn{h}": None, f"c{h}": None}); continue
+            fav = [sg * ((c["h"] if sg > 0 else c["l"]) - xp) / xp * 100 for c in w]
+            adv = [sg * ((c["l"] if sg > 0 else c["h"]) - xp) / xp * 100 for c in w]
+            out.update({f"mx{h}": round(max(fav), 3), f"mn{h}": round(min(adv), 3), f"c{h}": round(sg * (w[-1]["c"] - xp) / xp * 100, 3)})
+        return out
+
+    def _post_apres_eval(self, limit=3):
+        """v4.673 : pour les trades PAPER fermes depuis plus de 6 h 10 min, enregistre le prix apres la sortie (champ post_apres de l historique). Repart tout seul apres un echec (3 essais), respecte la pause 429 du Scalp."""
+        now = time.time(); win = self.PE_APRES_H * 3600; done = 0
+        for r in db.manual_history(600, "paper"):
+            if done >= limit:
+                break
+            d = r["data"]
+            if r.get("status") != "closed" or d.get("mode") not in (None, "paper") or (d.get("post_apres") or {}).get("ok") or (d.get("post_apres") or {}).get("fail", 0) >= 3:
+                continue
+            ca = float(d.get("closed_at") or 0)
+            if not ca or now - ca < win + 600 or not d.get("entry_price") or not d.get("exit_price") or not d.get("ticker"):
+                continue
+            try:
+                cs = [c for c in self.scalp._candles_range(d["ticker"], ca, ca + win + 300) if c["t"] / 1000.0 >= ca - 1]
+                pa = self.post_apres_calc(d, cs) if len(cs) >= 12 else {"ok": False, "fail": (d.get("post_apres") or {}).get("fail", 0) + 1, "why": f"{len(cs)} bougies"}
+            except Exception as e:
+                if type(e).__name__ == "RateLimited":
+                    break
+                pa = {"ok": False, "fail": (d.get("post_apres") or {}).get("fail", 0) + 1, "why": type(e).__name__}
+            d["post_apres"] = pa
+            db.manual_update(r["id"], "closed", d)
+            done += 1
+        if done:
+            self._stats_cache = (0, None, None)
+            self._rows_cache = (0, None, None)
+
     def on_cycle(self):
         try:
             self.scalp.on_cycle()      # v4.421
@@ -2283,6 +2332,9 @@ class ManualTrading:
             print(f"[CASSURE] cycle ignore : {type(e).__name__}: {e}")
         if not self.bot._is_ws_healthy():
             self.on_tick()
+        if time.time() - getattr(self, "_post_apres_ts", 0) >= 600:      # v4.673 : prix apres la sortie (mesure seule), toutes les 10 min
+            self._post_apres_ts = time.time()
+            threading.Thread(target=lambda: self._post_apres_safe(), daemon=True).start()
         if time.time() - getattr(self, "_recon_exit_ts", 0) >= 3600:
             threading.Thread(target=lambda: self.reconcile_exit_sources(), daemon=True).start()
         if time.time() - getattr(self, "_real_costs_ts", 0) >= 120:

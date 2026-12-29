@@ -3751,6 +3751,8 @@ def _fiche_profil(ticker):
 
 # v4.654 : HISTORIQUE des corrections de la fiche, par actif (l actif dont la fiche a revele le defaut ; « tous » = regle generale).
 _FICHE_HISTORIQUE = [
+    {"date": "28/12 19:34", "actif": "BTC", "version": "4.674", "probleme": "Fiche BTC de 19:33 « pas claire par rapport au marché » : tendance structure neutre sur les 4 cadres, couleurs orange des deux côtés, alors que le graphique H1 montrait un rebond de +2,5 % depuis 47 700 ; rien ne reliait le fond (Daily / H4), le court terme (H1 / M15) et le niveau à attendre.",
+     "correction": "Ajout d'un RÉSUMÉ EN 3 LIGNES (fond, court terme, à attendre) construit par règles fixes à partir des tendances, du nuage et de la zone H1 de la fiche ; AFFICHÉ et exporté en CSV (lignes resume_fond, resume_court_terme, resume_a_attendre) seulement. Aucune couleur, aucun score ni aucune entrée modifié ; le bot n'en tient aucun compte."},
     {"date": "24/12 19:44", "actif": "PAXG", "version": "4.671", "probleme": "Fiche PAXG de 19:28 jugée en décalage avec le graphique H1 : H1 « neutre / segment baissier » alors que le mouvement venait de se terminer (rebond 3 555 → 3 640 puis repli puis plat), H4 « baissière » malgré un segment haussier. La lecture longue (150 bougies, pivots à 2 ATR) est lente pour un scalp, qui doit anticiper avec les bougies récentes.",
      "correction": "Ajout d'une LECTURE COURTE par cadre (Daily 40, H4 48, H1 48, M15 64 bougies ; pivots à 1 ATR ; cassure de structure ; repli profond ≥ 50 % lu neutre), AFFICHÉE et ENREGISTRÉE seulement (fiche : ligne « lecture courte » et colonnes CSV ; trades : colonne fiche_tendances_courtes) ; la conclusion de la fiche et le bot ne la lisent pas. Mesure hors ligne (60 j H1, 12 actifs, paramètres fixés d'avance) : la lecture courte prédit moins bien que la longue (+6 h : −0,09 % contre +0,07 % dans le sens lu) ; elle ne sera utilisée qu'après comparaison sur ≥ 40 scalps réels."},
     {"date": "23/12 00:17", "actif": "BTC", "version": "4.669", "probleme": "H1 et M15 lus « haussière » alors que le graphique montrait un repli de −5 à −6 % depuis le sommet 49 593 (sommets et creux de plus en plus bas sur les dernières bougies). La structure confirmée (pivots à 2 ATR) n'a pas encore de creux confirmé après un sommet : le segment baissier en cours (colonne « segment en cours » = baissier) n'entrait pas dans la conclusion et bloquait le short (« H4 ET H1 contre le sens »).",
@@ -4171,6 +4173,53 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
     return ent, avant
 
 
+def _fiche_resume(tfs, concl):
+    """v4.674 : RESUME EN 3 LIGNES (AFFICHAGE SEUL, aucun effet sur les couleurs, les scores ni les decisions) : fond (Daily / H4), court terme (H1 / M15), ce qu'il faut attendre.
+    Regles fixes, lues dans la fiche elle-meme. None si un cadre manque."""
+    try:
+        d1, h4, h1, m15 = (tfs.get(k) or {} for k in ("d1", "h4", "h1", "m15"))
+        if any(x.get("erreur") or not x.get("tendance") for x in (d1, h4, h1, m15)):
+            return None
+        T = {"haussiere": "haussier", "baissiere": "baissier", "neutre": "neutre", "inconnue": "inconnu"}
+        N = {1: "au-dessus du nuage", 0: "dans le nuage", -1: "sous le nuage"}
+        g = lambda v: f"{v:g}"
+        tD, t4, t1, tM = (T.get(x.get("tendance"), "inconnu") for x in (d1, h4, h1, m15))
+        nD, n4 = (d1.get("nuage") or {}).get("pos"), (h4.get("nuage") or {}).get("pos")
+        if nD == -1 and t4 == "baissier":
+            fond = "baissier"
+        elif nD == 1 and t4 == "haussier":
+            fond = "haussier"
+        else:
+            fond = "partagé"
+        l1 = (f"Fond (Daily / H4) : {fond}. Daily {tD}" + (f", {N[nD]}" if nD in N else "") + f" ; H4 {t4}" + (f", {N[n4]}" if n4 in N else "") + ".")
+        if t1 == tM and t1 in ("haussier", "baissier"):
+            ct = t1
+            l2 = f"Court terme (H1 / M15) : H1 et M15 {t1}s."
+        elif {t1, tM} == {"haussier", "baissier"}:
+            ct = tM
+            l2 = (f"Court terme (H1 / M15) : H1 {t1}, M15 {tM} : le prix se retourne ou rebondit à courte échelle ; la structure H1 (pivots confirmés) a du retard sur la bougie en cours.")
+        else:
+            ct = None
+            l2 = f"Court terme (H1 / M15) : H1 {t1}, M15 {tM} : pas d'alignement."
+        cas = ((m15.get("structure") or {}).get("cassure") or {}).get("sens")
+        if cas:
+            l2 += f" Cassure de structure {cas} sur M15."
+        if ct and fond in ("baissier", "haussier") and ct != fond:
+            l2 += f" Mouvement {'de rebond' if fond == 'baissier' else 'de repli'} dans un fond {fond}."
+        z = h1.get("zone_prix")
+        if z:
+            l3 = (f"À attendre : le prix est DANS la zone H1 {g(z['bas'])}–{g(z['haut'])} ({z['contacts']} contacts) : clôture H1 au-dessus de {g(z['haut'])} (côté long) ou sous {g(z['bas'])} (côté short).")
+        else:
+            cols = {k: (concl.get(k) or {}).get("couleur") for k in ("long", "short")}
+            if "vert" in cols.values():
+                l3 = "À attendre : une des deux couleurs est verte, voir « Entrée à » et « Idée fausse » du sens concerné."
+            else:
+                l3 = "À attendre : pas de zone H1 autour du prix ; voir « Entrée à » et « Aucun trade avant » pour chaque sens."
+        return [{"t": "Fond", "x": l1}, {"t": "Court terme", "x": l2}, {"t": "À attendre", "x": l3}]
+    except Exception:
+        return None
+
+
 def _fiche_avantage(concl):
     """v4.664 : AFFICHAGE SEUL. Quand LONG et SHORT ont la meme couleur (donc la meme etiquette), dit lequel des deux a le meilleur score et de combien
     (l'etiquette seule cache l'ecart). Aucune couleur ni aucun score modifie ; le bot n'en tient aucun compte. None si les couleurs different ou si un score manque."""
@@ -4368,7 +4417,8 @@ def actif_fiche(ticker: str, email: str = Depends(require_user)):
     res = {"ticker": t, "prix": px, "variation": var, "flux": flux, "tfs": tfs, "verdict": verdict, "conclusion": concl,
            "profil": {k: v for k, v in _fiche_profil(t).items() if not k.startswith("_")}, "profil_specifique": _fiche_profil(t)["_specifique"],
            "ichimoku_resume": {k: {1: "au-dessus", 0: "dans", -1: "sous"}.get(v) for k, v in ich.items()},
-           "avantage": None if manq else _fiche_avantage(concl),      # v4.664 : affichage seul
+           "avantage": None if manq else _fiche_avantage(concl),
+           "resume": None if manq else _fiche_resume(tfs, concl),      # v4.674 : affichage seul      # v4.664 : affichage seul
            "marche_ferme": ("Marché Forex / Or FERMÉ (week-end ou nuit) : PAXG continue de s'échanger sur Hyperliquid mais sur un carnet fin et sans l'or de référence. "
                             "Volatilité (ATR), structure, zones et flux peu fiables ; risque de saut (gap) à la réouverture du marché.") if _fiche_marche_ferme(t) else None,
            "erreurs": errors or None, "ts": now_ms, "version": be.BOT_VERSION,

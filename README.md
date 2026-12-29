@@ -2720,6 +2720,32 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.674 — Fiche actif : résumé en 3 lignes (affichage seul)
+
+**Déclencheur.** Fiche BTC du 28/12 19:33 jugée « pas claire par rapport au marché » : structure neutre sur les 4 cadres, long −2 et short 0 (orange), alors que le graphique H1 montrait un rebond de +2,5 % depuis 47 700.
+
+**Changement (aucun effet sur les décisions).** La fiche affiche, au-dessus des cases LONG / SHORT, un résumé en trois lignes construit par règles fixes avec les données déjà calculées :
+1. **Fond (Daily / H4)** : baissier si Daily sous le nuage et H4 baissier, haussier si Daily au-dessus et H4 haussier, sinon « partagé », avec tendance et position par rapport au nuage de chaque cadre.
+2. **Court terme (H1 / M15)** : aligné, en retournement (H1 et M15 opposés, avec la précision que les pivots confirmés du H1 ont du retard), ou « pas d'alignement » ; cassure de structure M15 et rebond / repli dans un fond contraire signalés.
+3. **À attendre** : si le prix est dans une zone H1 (≥ 2 contacts), clôture H1 au-dessus du haut (côté long) ou sous le bas (côté short) ; sinon renvoi aux lignes « Entrée à » / « Aucun trade avant ».
+
+Export CSV : trois lignes `resume_fond`, `resume_court_terme`, `resume_a_attendre`. Clé `resume` dans `/api/actif/fiche` (None si un cadre manque). Couleurs, scores, entrées, Scalp et Test Analyse Actifs inchangés ; entrée ajoutée à l'historique des corrections de la fiche.
+
+**Contrôles.** Banc de régression : 23 fiches rejouées, 0 problème. Résumé généré sur 30 fiches reçues (tous actifs), aucun échec.
+
+## v4.673 — Export historique : heures UTC explicites + prix après la sortie (mesure seule)
+
+**Demande (25/12 09:12-09:16)** : l'historique des trades est en heure locale (UTC−4) alors que les bougies et l'export Performance Tendance sont en UTC (le décalage de 4 h s'est vu en croisant les fichiers) ; et savoir ce que fait le prix après une sortie, pour juger les stops dynamiques.
+
+**1. Colonnes UTC** : l'export CSV de l'historique gagne `ouverture_utc` et `fermeture_utc` (UTC explicite) ; les colonnes locales `ouverture` et `fermeture` sont conservées (rien ne casse). Toutes les nouvelles colonnes sont ajoutées EN DERNIER.
+
+**2. Prix après la sortie (mesure seule, aucun effet sur les décisions)** : pour chaque trade PAPER fermé depuis plus de 6 h 10 min (toutes sources : Auto zone, manuel, Cassure, Test Analyse…), un fil toutes les 10 min (3 trades par passage, pause en cas de limite 429) lit les bougies 5 min suivant la sortie et enregistre dans le trade le champ `post_apres`. Colonnes CSV : `apres_max_fav_1h / 3h / 6h` (meilleur point atteint), `apres_max_adv_1h / 3h / 6h` (pire point) et `apres_cloture_1h / 3h / 6h`, en % du PRIX DE SORTIE et dans le sens du trade (positif = le trade aurait gagné plus en tenant). Trades live non évalués. Les 600 derniers trades paper déjà fermés sont rattrapés automatiquement (les colonnes se remplissent au fil des passages).
+
+**Mesure derrière cette demande (rejeu hors ligne, 8 stops dynamiques des 23-25/12, bougies 5 min)** : 5 sorties trop tôt à 3-6 h, 1 bien jouée, 2 neutres ; sortie conditionnelle (clôture M5 sous le plus bas des 12 bougies précédentes ou retour à 50 % du gain maximal, sinon 6 h) : +1,83 % de prix au total mais seulement grâce à SUI 3084 (+2,29 %) ; les 7 autres −0,46 %. Aucune règle de sortie proposée. Limites : 8 trades, environ 3 événements.
+
+**Tests** : calcul `post_apres_calc` (long et short, signes), sélection des trades évalués (paper fermé depuis > 6 h 10 min seulement ; live et récents ignorés) ; tests de déclenchement manuel (9) et Cassure (29) : OK ; banc de régression de la fiche : 22 fiches, 0 problème.
+
+
 ## v4.672 — Tendance : 3 changements indépendants (stop 4 %, export enrichi, garde « rebond profond »)
 
 **Constat (CSV Performance Tendance, 66 trades du 22/10 au 24/12, 64 shorts)** : −12,1 $ net. Avant le 18/12 : 52 trades, +8,0 $ ; depuis : 14 trades fermés, −20,2 $ (12 trades ouverts depuis le 18/12 : −1,31 % de prix par trade, 2 gagnants). Les tailles ont changé (6 / 20 → 40 $ de marge) : à comparer en % de prix. La « sortie structure » (depuis le 18/12) : 7 trades, 0 gagnant ; 3 sorties quasi neutres et 2 coûteuses (BTC −4,2 %, SUI −4,6 % de prix) : elle se déclenche après un mouvement de 4-5 % contre le trade ; les stops suiveurs de la même période perdent autant (TAO −5,9 %, BTC −5,6 %, TAO −3,8 %, ETH −3,0 %). Six trades à −3 % de prix ou pire portent presque tout le déficit (≈ −27 $) ; leur pic de gain n'a jamais dépassé 1,4 %. Régime : shorts pendant le rebond du 16 au 23/12 (BTC 43,9 k → 49,6 k). Exploratoire (19 trades à 40 $, peu d'événements).
