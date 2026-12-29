@@ -37,6 +37,7 @@ import mtf_analysis as mtf_a
 import scalp_crypto                  # v4.421 : mode Scalp crypto (paper / live)
 import zone_orders                   # v4.517 : ordres sur zone programmes par le bot
 import cassure_zone                  # v4.667 : « Cassure de zone » (paper, cassure d un niveau / rebond sur le niveau casse)
+import fiche_alerte                 # v4.675 : alerte de changement de couleur de la fiche (lecture seule)
 import test_analyse                  # v4.660 : « Test Analyse Actifs » (paper, le vert de la fiche decide)
 import swing_support as sups     # v4.381 : niveaux Swing Support (ticket prepare depuis une alerte)
 
@@ -90,6 +91,7 @@ class ManualTrading:
         self.zones = zone_orders.ZoneOrders(bot, self)      # v4.517
         self.testana = test_analyse.TestAnalyse(bot, self)      # v4.660
         self.cassure = cassure_zone.CassureZone(bot, self)      # v4.667
+        self.fichealerte = fiche_alerte.FicheAlerte(bot, self)      # v4.675 / v4.676 (trades live ouverts)
 
     # ─────────────────────────────── outils ──────────────────────────────
     @property
@@ -2330,6 +2332,10 @@ class ManualTrading:
             self.cassure.on_cycle()      # v4.667 : demarre (une fois) le fil « Cassure de zone »
         except Exception as e:
             print(f"[CASSURE] cycle ignore : {type(e).__name__}: {e}")
+        try:
+            self.fichealerte.on_cycle()      # v4.675 : demarre (une fois) le fil « alerte de couleur de la fiche »
+        except Exception as e:
+            print(f"[FICHE-ALERTE] cycle ignore : {type(e).__name__}: {e}")
         if not self.bot._is_ws_healthy():
             self.on_tick()
         if time.time() - getattr(self, "_post_apres_ts", 0) >= 600:      # v4.673 : prix apres la sortie (mesure seule), toutes les 10 min

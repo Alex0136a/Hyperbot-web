@@ -34,23 +34,24 @@ DEFAULT_PREFS = {
     "daily_loss_usd": 2.0,
     "offline": 1,             # connexion Hyperliquid perdue depuis N minutes
     "offline_min": 3,
+    "fiche_couleur": 1,       # v4.675 : changement de couleur de la fiche actif (actifs suivis)
     "opps": 0,                # opportunites du bot (Trading Manuel)
     "opps_min_conf": 70,      # confiance minimale (Accumulation, Spot-Accum, Funding, Forex)
     "opps_min_score": 60,     # note de qualite minimale Swing Support (0-100)
-    "opps_types": ["forex", "accumulation", "spot_accumulation", "funding_contrarian"],   # types d'opportunites annonces
+    "opps_types": ["forex", "accumulation", "spot_accumulation", "scalp_crypto"],   # types d'opportunites annonces
     "opps_cooldown_min": 30,  # pas de nouvelle alerte pour la meme opportunite avant ce delai
 }
 _PREF_BOUNDS = {"opps_min_score": (0, 100), "daily_loss_usd": (0.1, 100000.0), "offline_min": (1, 120), "opps_min_conf": (0, 100), "opps_cooldown_min": (1, 1440)}
 
 STRATEGY_LABELS = {
     "forex_scalp": "Scalp Forex", "forex_swing": "Swing Forex", "swing_support": "Swing Support", "trend_follow": "Tendance",
-    "spot_accumulation": "Spot-Accum", "accumulation": "Accumulation", "funding_contrarian": "Funding", "forex": "Forex",
+    "spot_accumulation": "Spot-Accum", "accumulation": "Accumulation", "funding_contrarian": "Funding", "forex": "Forex", "scalp_crypto": "Scalp",
     "manual": "Manuel", "normal": "Normal",
 }
 
 
 OPP_TYPES = {"forex": "Forex", "accumulation": "Accumulation", "spot_accumulation": "Spot-Accum",
-             "funding_contrarian": "Funding", "swing_support": "Swing Support"}
+             "scalp_crypto": "Scalp", "swing_support": "Swing Support"}      # v4.454 : Funding retire, Scalp ajoute
 
 
 def _b64u(b):
@@ -104,6 +105,10 @@ class PushAlerts:
                 d = json.load(f)
             self.state.update({k: d[k] for k in ("vapid_private_pem", "vapid_public", "subs", "history") if k in d})
             self.state["prefs"] = {**DEFAULT_PREFS, **(d.get("prefs") or {})}
+            ot = list(self.state["prefs"].get("opps_types") or [])      # v4.454 : Funding retire des types annonces, remplace par Scalp
+            if "funding_contrarian" in ot:
+                ot = [t for t in ot if t != "funding_contrarian"] + (["scalp_crypto"] if "scalp_crypto" not in ot else [])
+                self.state["prefs"]["opps_types"] = ot
             for i, x in enumerate(self.state.get("history", []), 1):
                 x.setdefault("id", i)
         except FileNotFoundError:

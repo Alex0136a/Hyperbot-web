@@ -1202,6 +1202,12 @@ ADVANCED_SETTINGS = {
     "WS_FAST_CTX_ON":                  {"label": "WebSocket - 1 = s'abonner aussi au canal fastAssetCtxs (remplaçant officiel de allMids, déprécié) pour les prix temps réel ; 0 = allMids seul (avant v4.663)", "default": 1},
     "WS_SOFT_RESUB_ON":                {"label": "WebSocket - 1 = si seul le flux de prix est muet (les autres messages arrivent), se réabonner au flux de prix avant de refaire toute la connexion ; 0 = reconnexion complète directe (avant v4.661)", "default": 1},
     "WS_SOFT_MAX_SEC":                 {"label": "WebSocket - silence du flux de prix (secondes) au-delà duquel on refait la connexion complète même si d'autres messages arrivent", "default": 30},
+    "FICHEALERTE_ON":                  {"label": "Alerte de changement de couleur de la fiche (notification téléphone, lecture seule) - 1 = actif, 0 = désactivé", "default": 1},
+    "FICHEALERTE_SCAN_SEC":            {"label": "Alerte couleur de la fiche - intervalle entre deux passages (secondes, 60 à 3600)", "default": 300},
+    "FICHEALERTE_CONFIRM":             {"label": "Alerte couleur de la fiche - lectures consécutives nécessaires pour confirmer un changement (1 à 5)", "default": 2},
+    "FICHEALERTE_LIVE_SCAN_SEC":       {"label": "Alerte couleur de la fiche - intervalle de relecture des actifs de tes trades LIVE ouverts (secondes, 60 à 3600)", "default": 120},
+    "FICHEALERTE_NET_PTS":             {"label": "Alerte couleur de la fiche - avantage net : écart de score minimal entre les deux sens (points, 1 à 12)", "default": 3.0},
+    "FICHEALERTE_COOLDOWN_MIN":        {"label": "Alerte couleur de la fiche - délai minimal entre deux alertes du même actif et sens (minutes)", "default": 30},
     "TESTANA_ON":                      {"label": "Test Analyse Actifs (PAPER seulement : le vert de la fiche décide) - 1 = actif, 0 = désactivé", "default": 1},
     "TESTANA_NOTIONAL_USD":            {"label": "Test Analyse Actifs - taille de l'ordre (notionnel, $)", "default": 60.0},
     "TESTANA_LEVERAGE":                {"label": "Test Analyse Actifs - levier", "default": 3},
@@ -1597,7 +1603,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"CASSURE_ON","CASSURE_REBOND_ON","WS_FAST_CTX_ON","WS_SOFT_RESUB_ON","TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","TRENDF_REPLI_GARDE","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"FICHEALERTE_ON","CASSURE_ON","CASSURE_REBOND_ON","WS_FAST_CTX_ON","WS_SOFT_RESUB_ON","TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","TRENDF_REPLI_GARDE","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1766,8 +1772,18 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 0,05 et 3 % du capital"
     if key == "TRENDF_FIXED_NOTIONAL_USD" and not (value == 0 or 10 <= value <= 600):
         return False, "0 (desactive) ou entre 10 et 600 $"
-    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK", "ZONEORD_TREND_D1_STRUCT", "TESTANA_ON", "WS_SOFT_RESUB_ON", "WS_FAST_CTX_ON", "CASSURE_ON", "CASSURE_REBOND_ON") and value not in (0, 1):
+    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK", "ZONEORD_TREND_D1_STRUCT", "TESTANA_ON", "FICHEALERTE_ON", "WS_SOFT_RESUB_ON", "WS_FAST_CTX_ON", "CASSURE_ON", "CASSURE_REBOND_ON") and value not in (0, 1):
         return False, "1 (oui) ou 0 (non)"
+    if key == "FICHEALERTE_SCAN_SEC" and not 60 <= value <= 3600:
+        return False, "entre 60 et 3600 secondes"
+    if key == "FICHEALERTE_LIVE_SCAN_SEC" and not 60 <= value <= 3600:
+        return False, "entre 60 et 3600 secondes"
+    if key == "FICHEALERTE_NET_PTS" and not 1 <= value <= 12:
+        return False, "entre 1 et 12 points"
+    if key == "FICHEALERTE_CONFIRM" and not 1 <= value <= 5:
+        return False, "entre 1 et 5 lectures"
+    if key == "FICHEALERTE_COOLDOWN_MIN" and not 1 <= value <= 1440:
+        return False, "entre 1 et 1440 minutes"
     if key == "CASSURE_ZONE_MAX_PCT" and not 0.5 <= value <= 10:
         return False, "entre 0,5 et 10 %"
     if key == "CASSURE_MARGE_PCT" and not 0 <= value <= 1:
@@ -3751,6 +3767,8 @@ def _fiche_profil(ticker):
 
 # v4.654 : HISTORIQUE des corrections de la fiche, par actif (l actif dont la fiche a revele le defaut ; « tous » = regle generale).
 _FICHE_HISTORIQUE = [
+    {"date": "27/12 22:24", "actif": "PAXG", "version": "4.675", "probleme": "Stop (« Idée fausse ») de la fiche PAXG short à 3595,14 alors que l'entrée était à 3591,8–3595,0 : soit 0,14 % au-dessus de l'entrée (environ 0,4 ATR). La distance minimale de 1 ATR était mesurée depuis le PRIX ACTUEL, pas depuis le bord d'entrée ; en plus, la fiche n'indiquait aucun objectif ni rapport gain / risque.",
+     "correction": "La distance minimale (1 ATR H1) est maintenant mesurée depuis le bord d'entrée (côté stop), ou depuis le prix si celui-ci est plus loin. Nouvelle ligne « Objectif » par sens : bord proche de la zone opposée la plus proche au-delà de l'entrée (H1, H4 ou Daily, 2 contacts minimum) et rapport gain / risque ; affichage et CSV seulement. Couleurs, scores et raisons inchangés (vérifié sur 60 lectures de fiches reçues)."},
     {"date": "28/12 19:34", "actif": "BTC", "version": "4.674", "probleme": "Fiche BTC de 19:33 « pas claire par rapport au marché » : tendance structure neutre sur les 4 cadres, couleurs orange des deux côtés, alors que le graphique H1 montrait un rebond de +2,5 % depuis 47 700 ; rien ne reliait le fond (Daily / H4), le court terme (H1 / M15) et le niveau à attendre.",
      "correction": "Ajout d'un RÉSUMÉ EN 3 LIGNES (fond, court terme, à attendre) construit par règles fixes à partir des tendances, du nuage et de la zone H1 de la fiche ; AFFICHÉ et exporté en CSV (lignes resume_fond, resume_court_terme, resume_a_attendre) seulement. Aucune couleur, aucun score ni aucune entrée modifié ; le bot n'en tient aucun compte."},
     {"date": "24/12 19:44", "actif": "PAXG", "version": "4.671", "probleme": "Fiche PAXG de 19:28 jugée en décalage avec le graphique H1 : H1 « neutre / segment baissier » alors que le mouvement venait de se terminer (rebond 3 555 → 3 640 puis repli puis plat), H4 « baissière » malgré un segment haussier. La lecture longue (150 bougies, pivots à 2 ATR) est lente pour un scalp, qui doit anticiper avec les bougies récentes.",
@@ -4057,16 +4075,19 @@ def _fiche_conclusion(tfs, side, prof=None, prix=None):
         # v4.655 : « risqué » ne voulait rien dire (tout trade est risque) et « 50/50 » annoncait une probabilite jamais mesuree : on decrit l etat des signaux
         _nuance = "penche défavorable" if pts < 2 else ("penche favorable" if pts >= 5 else "sans avantage net")
         col, lib = "orange", f"SIGNAUX PARTAGÉS : {_nuance} ({nom})"
-    entrees, avant = _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof, prix)
-    return {"couleur": col, "libelle": lib, "score": round(pts, 1), "max": 12.5, "raisons": raisons[:6], "entrees": entrees, "aucun_trade_avant": avant}
+    meta = {}
+    entrees, avant = _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof, prix, meta)
+    return {"couleur": col, "libelle": lib, "score": round(pts, 1), "max": 12.5, "raisons": raisons[:6], "entrees": entrees, "aucun_trade_avant": avant,
+            "objectif": _fiche_objectif(tfs, sg, meta.get("entree"), meta.get("inval"))}      # v4.675 : affichage seul
 
 
-def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
+def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None, meta=None):
     """v4.652 : points d entree possibles (« Entrée à ») et situation attendue (« Aucun trade avant »). Niveaux = zones support / resistance
     des cadres de temps (aucune donnee future). Indication de lecture, pas une consigne."""
     nom = "long" if sg == 1 else "short"
     ent, avant = [], []
     seen, seen_r, entry_zs = set(), [], []
+    _ref = None      # v4.675 : niveau d'entree (cote stop) a partir duquel on mesure la distance minimale de l'« Idée fausse »
     def zone(k):
         return (tfs.get(k) or {}).get("support" if sg == 1 else "resistance")
     def zopp(k):
@@ -4078,6 +4099,7 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
     zp = zp if (zp or {}).get("contacts", 0) >= 2 else None
     if zp:
         bord = zp["bas"] if sg == 1 else zp["haut"]
+        _ref = bord
         ent.append(f"Entrée à {bord} : {'bas' if sg == 1 else 'haut'} de la zone H1 où se trouve le prix ({zp['bas']}–{zp['haut']}, {zp['contacts']} contact{'s' if zp['contacts'] > 1 else ''}), sur rebond / rejet confirmé")
     zl = sorted([(abs((zone(k) or {}).get("dist_pct", 1e9)), k) for k in ("h1", "h4", "m15", "d1") if zone(k) and zone(k)["contacts"] >= 2])
     for _, k in zl:
@@ -4125,6 +4147,7 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
     elif entry_zs:     # invalidation au-dela de la zone d entree la PLUS PROCHE (premiere listee), etendue aux zones qui la chevauchent (meme niveau vu sur un autre cadre)
         z0 = entry_zs[0]
         ext = z0["bas"] if sg == 1 else z0["haut"]
+        _ref = ext
         for zc in (zone("h1"), zone("h4"), zone("d1")):
             if zc and zc["contacts"] >= 2:
                 ov = min(z0["haut"], zc["haut"]) - max(z0["bas"], zc["bas"])
@@ -4140,14 +4163,24 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
     _k = (prof or _FICHE_PROFIL_DEFAUT).get("invalid_min_atr", 1.0)
     _a = _fiche_atr_eff(tfs)
     if prix and _a and _k:
-        lim = prix * (1 - _a * _k / 100) if sg == 1 else prix * (1 + _a * _k / 100)
+        _base = prix if _ref is None else (min(prix, _ref) if sg == 1 else max(prix, _ref))      # v4.675 : mesure depuis le BORD D'ENTREE (cote stop), pas depuis le prix : sinon un stop collé à l'entrée passait
+        lim = _base * (1 - _a * _k / 100) if sg == 1 else _base * (1 + _a * _k / 100)
         for i_, e_ in enumerate(ent):
             if e_.startswith("Idée fausse"):
                 m_ = re.search(r"(?:sous|au-dessus de) ([\d.]+)", e_)
                 if m_:
                     v_ = float(m_.group(1))
                     if (sg == 1 and v_ > lim) or (sg == -1 and v_ < lim):
-                        ent[i_] = f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {round(lim, 4 if lim < 10 else 2)} (distance minimale : {_k:g} ATR du prix = {_a * _k:.2f} %, le niveau de zone {v_:g} est trop proche)"
+                        ent[i_] = f"Idée fausse si clôture H1 {'sous' if sg == 1 else 'au-dessus de'} {round(lim, 4 if lim < 10 else 2)} (distance minimale : {_k:g} ATR {'de l entrée' if _ref is not None else 'du prix'} = {_a * _k:.2f} %, le niveau de zone {v_:g} est trop proche)"
+    if meta is not None:      # v4.675 : niveau d'entree (bord le plus proche du prix) et invalidation numerique, pour la ligne « Objectif »
+        if zp:
+            meta["entree"] = zp["bas"] if sg == 1 else zp["haut"]
+        elif entry_zs:
+            meta["entree"] = entry_zs[0]["haut"] if sg == 1 else entry_zs[0]["bas"]
+        for e_ in ent:
+            m_ = re.match(r"Idée fausse si clôture H1 (?:sous|au-dessus de) ([\d.]+)", e_) if e_.startswith("Idée fausse") else None
+            if m_:
+                meta["inval"] = float(m_.group(1))
     # « Aucun trade avant »
     if contre_tf and col == "rouge":              # en orange, un cadre contraire est une raison de prudence, pas une condition d attente
         avant.append(f"structure {' / '.join(contre_tf)} retournée {'à la hausse (creux plus haut puis sommet plus haut)' if sg == 1 else 'à la baisse (sommet plus bas puis creux plus bas)'}")
@@ -4171,6 +4204,38 @@ def _fiche_entrees(tfs, sg, col, contre_tf, plafond, prof=None, prix=None):
     if not avant:
         avant.append("confirmation sur le niveau d'entrée ci-dessus (clôture M15 / H1 dans le sens du " + nom + ")")
     return ent, avant
+
+
+def _fiche_objectif(tfs, sg, entree, inval):
+    """v4.675 : OBJECTIF et rapport gain / risque (AFFICHAGE SEUL, aucune couleur ni decision). Objectif = bord proche de la zone OPPOSEE la plus proche au-dela de l'entree
+    (H1, H4 ou Daily, 2 contacts minimum) ; rapport = (objectif - entree) / (entree - idee fausse). None si l'entree ou l'invalidation manque."""
+    try:
+        if not entree or not inval:
+            return None
+        risque = abs(entree - inval)
+        if risque <= 0:
+            return None
+        lab = {"h1": "H1", "h4": "H4", "d1": "Daily"}
+        cands = []
+        for k in ("h1", "h4", "d1"):
+            z = (tfs.get(k) or {}).get("resistance" if sg == 1 else "support")
+            if z and z.get("contacts", 0) >= 2:
+                niv = z["bas"] if sg == 1 else z["haut"]
+                if (sg == 1 and niv > entree) or (sg == -1 and niv < entree):
+                    cands.append((abs(niv - entree), niv, k, z))
+        if not cands:
+            return {"texte": "Objectif : aucune zone opposée (H1 / H4 / Daily, 2 contacts minimum) identifiée au-delà de l'entrée ; pas de rapport gain / risque calculable.", "niveau": None, "rr": None}
+        _, niv, k, z = min(cands)
+        gain = abs(niv - entree)
+        rr = gain / risque
+        fmt = lambda v: f"{v:g}"
+        txt = (f"Objectif : {fmt(niv)} ({'résistance' if sg == 1 else 'support'} {lab[k]}, {z['contacts']} contacts, {gain / entree * 100:.2f} % de l'entrée) ; "
+               f"rapport gain / risque ≈ {rr:.1f} (gain {gain / entree * 100:.2f} % pour un risque de {risque / entree * 100:.2f} % entre l'entrée {fmt(entree)} et l'idée fausse {fmt(inval)})")
+        if rr < 1:
+            txt += " : inférieur à 1, le risque dépasse le gain visé"
+        return {"texte": txt, "niveau": niv, "rr": round(rr, 2)}
+    except Exception:
+        return None
 
 
 def _fiche_resume(tfs, concl):
@@ -4304,6 +4369,17 @@ def testana_etat(email: str = Depends(require_user)):
                 "stop_pct": i.get("sl_pct"), "inval": (i.get("test_ana") or {}).get("inval"), "ouvert_ts": i.get("opened_at")} for i in ta.items_test(("opening", "open"))]
     return {"ok": True, "actif": bool(int(float(ta.c("TESTANA_ON")))), "symboles": ta.symbols(), "etat": ta.etat, "ouverts": ouverts, "scan_sec": ta.c("TESTANA_SCAN_SEC"),
             "regle": "Paper seulement. Vert de la fiche pour un sens → trade au marché ; stop sur « Idée fausse » ; sortie si la fiche devient rouge ; durée maximale du profil."}
+
+
+@app.get("/api/fichealerte/etat")
+def fichealerte_etat(email: str = Depends(require_user)):
+    """v4.675 : etat de l'alerte de changement de couleur de la fiche (lecture seule) : dernier passage, couleur de reference par actif et sens, derniers changements."""
+    fa = getattr(bot.manual, "fichealerte", None)
+    if fa is None:
+        return {"ok": False}
+    return {"ok": True, "actif": bool(int(float(fa.c("FICHEALERTE_ON")))), "symboles": fa.symbols(), "scan_sec": fa.c("FICHEALERTE_SCAN_SEC"), "confirmation": fa.c("FICHEALERTE_CONFIRM"),
+            "delai_min": fa.c("FICHEALERTE_COOLDOWN_MIN"), "ecart_net_pts": fa.c("FICHEALERTE_NET_PTS"), "live_scan_sec": fa.c("FICHEALERTE_LIVE_SCAN_SEC"), "etat": fa.etat, "reference": {f"{k[0]}|{k[1]}": v for k, v in fa.base.items()}, "journal": list(fa.journal),
+            "regle": "Lecture seule : aucun ordre. Trade live ouvert : tout changement de couleur du sens du trade. Autres actifs : passage au vert, ou avantage net d'un sens. Chaque changement doit rester confirmé sur plusieurs lectures consécutives."}
 
 
 @app.get("/api/actif/liste")
