@@ -2864,6 +2864,7 @@ def _tests_registry():
     t637 = _loc_ts(2026, 12, 17, 21, 30)
     t638 = _loc_ts(2026, 12, 17, 21, 30)
     t640 = _loc_ts(2026, 12, 17, 22, 0)
+    t679 = _loc_ts(2026, 12, 30, 20, 30)
     t641 = _loc_ts(2026, 12, 17, 22, 30)
     t644 = _loc_ts(2026, 12, 18, 9, 30)
     t653 = _loc_ts(2026, 12, 19, 0, 30)
@@ -2968,6 +2969,11 @@ def _tests_registry():
          "hyp": "L'état du marché (CVD, carnet pour BTC/ETH/PAXG, déplacement, FVG, session) au moment où un trade passe à −0,5 % ou −1 % distingue les trades qui reviennent de ceux qui vont au stop de −2 %.",
          "ref": "Sur 38 trades Auto zone passés par −1 % (17/11–16/12) : 23 finis en stop (−27,89 $), 12 récupérés (+8,38 $) ; le flux des 15 min avant ne les sépare pas (corrélation −0,04) ; stop à 1 % : −2,3 points ; flux, BTC, bougies H1 contre : aucun effet. Exploratoire.",
          "juge": "≥ 40 trades passés par −1 % après le dépôt, longs et shorts séparés, par vague : comparer les variables mesurées (colonnes st5_* et st10_*) entre les trades récupérés et ceux finis en stop ; une variable n'est retenue que si elle sépare dans les deux moitiés.", "extras": ["stress5.", "stress10.", "motif"]},
+        {"id": "autozone_structure", "nom": "Auto zone — repères de structure pendant le trade (clôtures 15 min contre nous, temps passé contre, flux) : « le prix ne reviendra pas » est-il détectable ?", "version": "v4.679", "depuis": t679, "cible": 80, "source": "manual",
+         "filtre": lambda h: bool(h.get("zone_order")) and bool(h.get("struct")) and (_iso_ts(h.get("opened_at")) or 0) >= t679,
+         "hyp": "Les trades qui finissent en stop se distinguent de ceux qui reviennent par : plusieurs clôtures 15 min consécutives contre l'entrée, plus de temps passé contre, un flux acheteur/vendeur contre le trade au premier quart d'heure contre nous.",
+         "ref": "Rejeu 5 min (544 trades, 17/11–30/12, exploratoire, précision ±5 $) : sortie sur clôture 5/15/30 min au-delà de 35–70 % du stop = −0,2 à −7,8 $ ; stop sur clôture 15 min = −3,5 à −6,6 $ (gagnants 49 → 60 %, mais pertes plus lourdes). Le prix seul ne sépare pas les retours des vraies cassures ; le flux n'est pas dans les bougies.",
+         "juge": "≥ 40 perdants (STOP LOSS) et ≥ 40 gagnants ou sorties protégées, longs et shorts séparés, par vague : comparer sx_n15 / sx_nb, sx_worst15, sx_first_min, sx_first_peak, sx_t_adv, sx_rec, sx_flow_first / sx_flow5 (flux acheteur 0–1 : contre un long = bas, contre un short = haut) et sx_mi_*. N'envisager une règle que si une variable sépare les deux groupes dans les deux moitiés ; elle passerait alors en témoin avant tout effet. Aucune règle posée.", "extras": ["struct."]},
         {"id": "scalp_gate_short", "nom": "Scalp — « entrée quand » des shorts : Kijun M5 qui descend (≤ −0,26 %) et pas d'égaux hauts M15 à moins de 2 % au-dessus", "version": "v4.638", "depuis": t638, "cible": 40, "source": "manual",
          "filtre": lambda h: _is_scalp_row(h) and str(h.get("direction") or "").lower() == "short" and (h.get("scalp") or {}).get("gate") is not None and (_iso_ts(h.get("opened_at")) or 0) >= t638,
          "hyp": "En paper, les shorts Scalp pris seulement quand la Kijun M5 descend nettement et qu'aucune zone de liquidité (égaux hauts M15) n'est proche au-dessus font un meilleur résultat par trade que l'ensemble des shorts, sans tomber sous 3 trades par jour.",

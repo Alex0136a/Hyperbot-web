@@ -2720,6 +2720,22 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.679 — Repères de structure des trades Auto zone (observation seule) — 30/12/2026
+
+**Objectif** : savoir si « le prix ne reviendra pas » est détectable pendant un trade, avant de toucher au stop. Le rejeu 5 min (544 trades) montre que le prix seul ne le sépare pas (sortie sur clôture 5/15/30 min : −0,2 à −7,8 $ ; stop sur clôture 15 min : −3,5 à −6,6 $). Il manquait des mesures en direct.
+
+**Ce qui est enregistré** (ordres sur zone, paper et live, **aucun effet sur la position**, aucune règle changée) :
+- `sx_n15` / `sx_nb` : clôtures 15 min (prix à la 1re lecture après chaque quart d'heure) contre l'entrée, sur le nombre de clôtures vues ; `sx_worst15` : la pire ;
+- `sx_first_min`, `sx_first_peak`, `sx_first_move` : minutes écoulées, pic et gain à la 1re clôture 15 min contre nous ;
+- `sx_t_adv` : minutes passées contre l'entrée ; `sx_rec` : retours au-dessus de l'entrée après une clôture contre nous ;
+- `sx_flow5`, `sx_flow_first`, `sx_flow_last` : part des achats agressifs (10 min) à +5 min, à la 1re clôture contre nous, à la dernière ; `sx_mi_*` : état du marché (CVD, carnet, déplacement, FVG, session) à la 1re clôture contre nous.
+
+Colonnes ajoutées à la fin de l'export CSV de l'historique. Nouvelle expérience « Auto zone — repères de structure » dans le suivi des essais (cible 80 trades, jugement par sens et par vague).
+
+**Lecture** : ≥ 40 perdants (STOP LOSS) et ≥ 40 gagnants ou sorties protégées ; une variable n'est retenue que si elle sépare les deux groupes dans les deux moitiés. Ensuite seulement : témoin, puis règle.
+
+**Limites** : la clôture 15 min est lue à la 1re lecture après le quart d'heure (cycle du bot), pas à la bougie exacte ; le flux n'est disponible que pour les actifs suivis en WebSocket.
+
 ## v4.678 — Fiche actif enregistrée à l'ouverture des trades LIVE (observation seule) — 29/12/2026
 
 **Déclencheur.** Historique live du 27 au 29/12 : 9 trades (+7,92 $ net, 8 gagnants / 1 perdant, tous des shorts) dont les colonnes `fiche_couleur`, `fiche_score`, `fiche_tendances`… étaient vides : la mémorisation de la fiche (v4.653) ne s'appliquait qu'aux trades paper.

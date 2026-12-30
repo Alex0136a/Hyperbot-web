@@ -2496,6 +2496,66 @@ class ManualTrading:
     _FICHE_LOCK = threading.Lock()
     _FICHE_LAST = [0.0]
 
+    def _flow_buy(self, ticker):
+        """v4.679 : part des achats agressifs sur les 10 dernieres minutes (tampon WebSocket du bot) ; None si pas de flux. Lecture seule."""
+        try:
+            buffers = getattr(self.bot, "_ws_trades_buffer", None)
+            if not buffers:
+                return None
+            lim = (time.time() - 600) * 1000
+            b = a = 0.0
+            for x in list(buffers.get(ticker) or []):
+                if x.get("t", 0) < lim:
+                    continue
+                sz = float(x.get("sz") or 0)
+                if x.get("side") == "B":
+                    b += sz
+                elif x.get("side") == "A":
+                    a += sz
+            return round(b / (b + a), 3) if b + a > 0 else None
+        except Exception:
+            return None
+
+    def _struct_obs(self, item, price, move):
+        """v4.679 — OBSERVATION SEULE : pour les ordres sur zone, repere la structure du trade. « Cloture 15 min » = prix a la 1re lecture apres chaque quart d heure
+        (horloge UTC). Mesure : nb de clotures contre nous (n15) sur nb de clotures vues (nb), pire cloture, delai et pic au 1er quart d heure contre nous, retours
+        au-dessus de l entree apres une cloture contre nous (rec), minutes passees contre l entree (t_adv), flux acheteur a +5 min / au 1er quart d heure contre / dernier."""
+        now = time.time()
+        op = float(item.get("opened_at") or now)
+        st = item.setdefault("struct", {})
+        last = st.get("_t")
+        if last is not None and move < 0:
+            st["t_adv"] = round(float(st.get("t_adv", 0)) + min(now - last, 120) / 60, 2)
+        st["_t"] = now
+        el = (now - op) / 60
+        if "flow5" not in st and el >= 5:
+            st["flow5"] = self._flow_buy(item["ticker"])
+        b = int(now // 900)
+        if st.get("_b") is None:
+            st["_b"] = b
+            return
+        if b <= st["_b"]:
+            return
+        st["_b"] = b
+        st["nb"] = int(st.get("nb", 0)) + 1
+        fl = self._flow_buy(item["ticker"])
+        st["flow_last"] = fl
+        if move < 0:
+            st["n15"] = int(st.get("n15", 0)) + 1
+            st["worst15"] = round(min(float(st.get("worst15", 0)), move), 3)
+            if "first_min" not in st:
+                st["first_min"] = round(el, 1)
+                st["first_peak"] = round(float(item.get("peak_pct", 0)), 3)
+                st["first_move"] = round(move, 3)
+                st["flow_first"] = fl
+                try:
+                    _mc = getattr(scalp_crypto, "micro_ctx", None)
+                    st["mi"] = _mc.build(self.bot, item["ticker"], price=price, with_l2=False, cache_only=True) if _mc is not None else None
+                except Exception:
+                    st["mi"] = None
+        elif int(st.get("n15", 0)) > 0:
+            st["rec"] = int(st.get("rec", 0)) + 1
+
     def _fiche_record(self, item):
         """v4.653 — OBSERVATION SEULE : calcule la fiche actif (api.fiche_pour_trade, cache 60 s) et la range dans item["fiche"]. Un appel toutes les 4 s au plus (limite de debit)."""
         try:
@@ -2542,6 +2602,11 @@ class ManualTrading:
                     _mi = None
                 item[_key] = {"min": round((time.time() - float(item.get("opened_at") or time.time())) / 60, 1), "move": round(move, 3),
                               "peak": round(float(item.get("peak_pct", 0)), 3), "mi": _mi}
+        if item.get("zone_order"):      # v4.679 — OBSERVATION SEULE (aucun effet sur la position) : repères de STRUCTURE pendant la vie du trade (clôtures 15 min contre nous, temps passé contre, flux)
+            try:
+                self._struct_obs(item, price, move)
+            except Exception:
+                pass
         if item.get("zone_order") and item.get("mode") != "live":      # v4.644 — OBSERVATION SEULE : trade Auto zone qui croise un trade BTC Auto zone de sens opposé (ex. TAO long pendant BTC short)
             try:
                 _bx = item.get("btc_cross")
