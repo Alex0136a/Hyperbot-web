@@ -1216,6 +1216,9 @@ ADVANCED_SETTINGS = {
     "FICHEALERTE_SCAN_SEC":            {"label": "Alerte couleur de la fiche - intervalle entre deux passages (secondes, 60 à 3600)", "default": 300},
     "FICHEALERTE_CONFIRM":             {"label": "Alerte couleur de la fiche - lectures consécutives nécessaires pour confirmer un changement (1 à 5)", "default": 2},
     "FICHEALERTE_LIVE_SCAN_SEC":       {"label": "Alerte couleur de la fiche - intervalle de relecture des actifs de tes trades LIVE ouverts (secondes, 60 à 3600)", "default": 120},
+    "FICHEALERTE_CALM_ON":             {"label": "Repère « calme » des trades LIVE perdants : notification « situation inchangée / modifiée » (lecture seule) - 1 = oui, 0 = non", "default": 1},
+    "FICHEALERTE_CALM_LEVEL1":         {"label": "Repère « calme » - 1er niveau de perte en % de PRIX contre l'entrée (0 = désactivé)", "default": 0.5},
+    "FICHEALERTE_CALM_LEVEL2":         {"label": "Repère « calme » - 2e niveau de perte en % de PRIX contre l'entrée (0 = désactivé)", "default": 0.8},
     "FICHEALERTE_NET_PTS":             {"label": "Alerte couleur de la fiche - avantage net : écart de score minimal entre les deux sens (points, 1 à 12)", "default": 3.0},
     "FICHEALERTE_COOLDOWN_MIN":        {"label": "Alerte couleur de la fiche - délai minimal entre deux alertes du même actif et sens (minutes)", "default": 30},
     "TESTANA_ON":                      {"label": "Test Analyse Actifs (PAPER seulement : le vert de la fiche décide) - 1 = actif, 0 = désactivé", "default": 1},
@@ -1613,7 +1616,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"FICHEALERTE_ON","CASSURE_ON","CASSURE_REBOND_ON","WS_FAST_CTX_ON","WS_SOFT_RESUB_ON","TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","TRENDF_REPLI_GARDE","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"FICHEALERTE_ON","FICHEALERTE_CALM_ON","CASSURE_ON","CASSURE_REBOND_ON","WS_FAST_CTX_ON","WS_SOFT_RESUB_ON","TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","TRENDF_REPLI_GARDE","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1782,12 +1785,14 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 0,05 et 3 % du capital"
     if key == "TRENDF_FIXED_NOTIONAL_USD" and not (value == 0 or 10 <= value <= 600):
         return False, "0 (desactive) ou entre 10 et 600 $"
-    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK", "ZONEORD_TREND_D1_STRUCT", "TESTANA_ON", "FICHEALERTE_ON", "WS_SOFT_RESUB_ON", "WS_FAST_CTX_ON", "CASSURE_ON", "CASSURE_REBOND_ON") and value not in (0, 1):
+    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK", "ZONEORD_TREND_D1_STRUCT", "TESTANA_ON", "FICHEALERTE_ON", "FICHEALERTE_CALM_ON", "WS_SOFT_RESUB_ON", "WS_FAST_CTX_ON", "CASSURE_ON", "CASSURE_REBOND_ON") and value not in (0, 1):
         return False, "1 (oui) ou 0 (non)"
     if key == "FICHEALERTE_SCAN_SEC" and not 60 <= value <= 3600:
         return False, "entre 60 et 3600 secondes"
     if key == "FICHEALERTE_LIVE_SCAN_SEC" and not 60 <= value <= 3600:
         return False, "entre 60 et 3600 secondes"
+    if key in ("FICHEALERTE_CALM_LEVEL1", "FICHEALERTE_CALM_LEVEL2") and not 0 <= value <= 5:
+        return False, "entre 0 (désactivé) et 5 % de prix"
     if key == "FICHEALERTE_NET_PTS" and not 1 <= value <= 12:
         return False, "entre 1 et 12 points"
     if key == "FICHEALERTE_CONFIRM" and not 1 <= value <= 5:

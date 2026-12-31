@@ -2720,6 +2720,21 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.680 — Repère « calme » sur les trades LIVE perdants (information seule) — 30/12/2026
+
+**Pourquoi** : le #3292 (PAXG short, −3,69 $) a été coupé à −0,82 % de prix, 2 minutes avant le plus haut ; le prix n'est revenu à l'entrée que 2 h plus tard et le stop de 1,4 % n'a jamais été touché. Le bot t'avertissait déjà quand la couleur de la fiche changeait ; il ne disait rien quand elle ne changeait pas, c'est-à-dire quand la situation était inchangée.
+
+**Ce que ça fait** (module d'alerte de la fiche, lecture seule : aucun ordre, aucun stop touché) :
+- quand un trade LIVE ouvert perd **0,5 %** puis **0,8 %** de prix contre l'entrée, une notification dit :
+  - **✅ Situation INCHANGÉE** : même couleur de fiche et mêmes tendances (Daily, H4, H1, M15) qu'à l'ouverture ;
+  - ou **⚠️ Situation MODIFIÉE** : ce qui a changé (ex. « fiche orange → rouge ; H1 n→b ») ;
+- elle donne la perte en % de prix et en % de marge (×levier) et la distance au stop **du bot** (si tu as mis ton stop directement sur Hyperliquid, le bot ne le voit pas) ;
+- un seul message par niveau et par trade ; si le prix saute d'un coup au 2e niveau, seul le plus profond est annoncé.
+
+**Réglages** (CONFIG) : `FICHEALERTE_CALM_ON` (1), `FICHEALERTE_CALM_LEVEL1` (0,5), `FICHEALERTE_CALM_LEVEL2` (0,8) ; 0 désactive un niveau. Même case de notification que l'alerte de couleur (« Fiche actif »).
+
+**Limites** : la référence est la fiche enregistrée à l'ouverture du trade (v4.678) ; sans elle, la 1re lecture du module. Le repère informe, il ne dit pas de tenir ou de couper ; il n'est pas prouvé que « situation inchangée » signifie que le prix reviendra (échantillon : un cas). À juger sur les prochains trades live en perte.
+
 ## v4.679 — Repères de structure des trades Auto zone (observation seule) — 30/12/2026
 
 **Objectif** : savoir si « le prix ne reviendra pas » est détectable pendant un trade, avant de toucher au stop. Le rejeu 5 min (544 trades) montre que le prix seul ne le sépare pas (sortie sur clôture 5/15/30 min : −0,2 à −7,8 $ ; stop sur clôture 15 min : −3,5 à −6,6 $). Il manquait des mesures en direct.
