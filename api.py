@@ -1222,10 +1222,12 @@ ADVANCED_SETTINGS = {
     "FICHEALERTE_NET_PTS":             {"label": "Alerte couleur de la fiche - avantage net : écart de score minimal entre les deux sens (points, 1 à 12)", "default": 3.0},
     "FICHEALERTE_COOLDOWN_MIN":        {"label": "Alerte couleur de la fiche - délai minimal entre deux alertes du même actif et sens (minutes)", "default": 30},
     "TESTANA_ON":                      {"label": "Test Analyse Actifs (PAPER seulement : le vert de la fiche décide) - 1 = actif, 0 = désactivé", "default": 1},
+    "TESTANA_NET_ON":                  {"label": "Test Analyse Actifs - ouvrir aussi quand un sens est « très favorable » (avantage net, non rouge) : 1 = oui, 0 = seulement le vert", "default": 1},
+    "TESTANA_NET_PTS":                 {"label": "Test Analyse Actifs - écart de score minimal pour « très favorable » (points, 1 à 12)", "default": 3.0},
     "TESTANA_NOTIONAL_USD":            {"label": "Test Analyse Actifs - taille de l'ordre (notionnel, $)", "default": 60.0},
     "TESTANA_LEVERAGE":                {"label": "Test Analyse Actifs - levier", "default": 3},
-    "TESTANA_MAX_OPEN":                {"label": "Test Analyse Actifs - nombre maximal de trades ouverts en même temps", "default": 4},
-    "TESTANA_COOLDOWN_H":              {"label": "Test Analyse Actifs - délai (heures) avant de rouvrir le même actif et le même sens", "default": 4.0},
+    "TESTANA_MAX_OPEN":                {"label": "Test Analyse Actifs - nombre maximal de trades ouverts en même temps", "default": 8},
+    "TESTANA_COOLDOWN_H":              {"label": "Test Analyse Actifs - délai (heures) avant de rouvrir le même actif et le même sens", "default": 2.0},
     "TESTANA_HOLD_TREND_H":            {"label": "Test Analyse Actifs - durée maximale du profil Tendance/Swing (heures)", "default": 72.0},
     "TESTANA_HOLD_SCALP_H":            {"label": "Test Analyse Actifs - durée maximale du profil Scalp/Auto zone (heures)", "default": 6.0},
     "CASSURE_ON": {"label": "Cassure de zone (PAPER seulement : cassure d'un niveau / rebond sur le niveau cassé) - 1 = actif, 0 = désactivé", "default": 1},
@@ -1616,7 +1618,7 @@ def get_advanced_config(email: str = Depends(require_user)):
 # (periodes, cycles, compteurs, heures) sont desormais convertis en int et
 # bornes ; None n est accepte que pour les reglages "herite" (defaut None).
 _RSI_FLOAT_THRESHOLDS = {"RSI_OVERSOLD", "RSI_OVERBOUGHT", "RSI_EXTREME_LOW", "RSI_EXTREME_HIGH"}
-_ZERO_ALLOWED_INT_KEYS = {"FICHEALERTE_ON","FICHEALERTE_CALM_ON","CASSURE_ON","CASSURE_REBOND_ON","WS_FAST_CTX_ON","WS_SOFT_RESUB_ON","TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","TRENDF_REPLI_GARDE","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
+_ZERO_ALLOWED_INT_KEYS = {"TESTANA_NET_ON","FICHEALERTE_ON","FICHEALERTE_CALM_ON","CASSURE_ON","CASSURE_REBOND_ON","WS_FAST_CTX_ON","WS_SOFT_RESUB_ON","TESTANA_ON","ZONEORD_TREND_D1_STRUCT","TRENDF_STRUCT_EXIT_ON","TRENDF_REPLI_GARDE","SCALP_ENTRY_GATE_ON","SCALP_RADAR_ON","SELECTION_PENALTY_ON","ZONEORD_BTC_TRADE_BLOCK","SCALP_PENALTY_SCORE_PTS","ZONEORD_TREND_ON","ZONEORD_TREND_NO_PEAKLOCK","ZONEORD_REC_GRACE_H","ZONEORD_REC_TREND_H1","FUNDING_BE_ON","FUNDING_ASSET_BLOCK_ON","FUNDING_ASSET_BLOCK_HOURS","TRENDF_LIVE_ON","SUPSW_TRAIL_ON","SUPSW_REENTRY_ON","SUPSW_BTC_GATE_ON","SUPSW_RECENT_ON","SUPSW_RES_FILTER_ON","SUPSW_RIDE_ON","SUPSW_BTC_H4_MODE","SUPSW_MAX_TOUCHES","FUNDING_EXCLUDE_WEAK_COINS","FUNDING_STALE_ENABLED","FOREX_STALE_ENABLED","MANUAL_DEFAULT_SWING","FOREX_SCALP_STALE_ENABLED","FOREX_SCALP_EARLYFAIL_ENABLED","FXSWING_ENABLED","SUPSW_LEVER_SCALE","SUPSW_RESERVE_ASSETS","TRENDF_ENABLED","TRENDF_ALLOW_SHORT","TRENDF_PARALLEL","TRENDF_ENTRY_MODE","TRENDF_EXIT_H4_REVERSE","TRENDF_SCALP_UNIVERSE","TRENDF_IGNORE_RESERVE","TRENDF_REQUIRE_H1","TRENDF_EXIT_H1","TRENDF_COOLDOWN_SEC","SUPSW_ENABLED","SUPSW_EXIT_REQUIRE_H4_END","SUPSW_EXIT_LEVEL","FEES_IN_STATS","FOREX_SCALP_ENABLED", "FOREX_SCALP_REQUIRE_1M", "FOREX_SCALP_COOLDOWN_SEC","MTF_USE_H4_LOWER", "MTF_SIGNAL_MAX_AGE_SEC", "MTF_DOUBLE_PATTERN_ENABLED", "MTF_TREND_PATH_ENABLED", "MTF_REQUIRE_FLOW_CONFIRM", "MTF_REQUIRE_REAL_TARGET_ZONE", "MTF_REQUIRE_H1_STRUCTURE", "SPOT_ACCUM_TREND_MODE", "ACCUMULATION_TREND_MODE",
                           "CRYPTO_OFFPEAK_HOUR_START_UTC", "CRYPTO_OFFPEAK_HOUR_END_UTC",
                           "CPI_BLACKOUT_BEFORE_MIN", "CPI_BLACKOUT_AFTER_MIN",
                           "ACCUMULATION_LOSS_COOLDOWN_SEC", "SPOT_ACCUM_LOSS_COOLDOWN_SEC", "FUNDING_LOSS_COOLDOWN_SEC",
@@ -1785,7 +1787,7 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 0,05 et 3 % du capital"
     if key == "TRENDF_FIXED_NOTIONAL_USD" and not (value == 0 or 10 <= value <= 600):
         return False, "0 (desactive) ou entre 10 et 600 $"
-    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK", "ZONEORD_TREND_D1_STRUCT", "TESTANA_ON", "FICHEALERTE_ON", "FICHEALERTE_CALM_ON", "WS_SOFT_RESUB_ON", "WS_FAST_CTX_ON", "CASSURE_ON", "CASSURE_REBOND_ON") and value not in (0, 1):
+    if key in ("ZONEORD_TREND_ON", "ZONEORD_TREND_NO_PEAKLOCK", "ZONEORD_TREND_D1_STRUCT", "TESTANA_ON", "TESTANA_NET_ON", "FICHEALERTE_ON", "FICHEALERTE_CALM_ON", "WS_SOFT_RESUB_ON", "WS_FAST_CTX_ON", "CASSURE_ON", "CASSURE_REBOND_ON") and value not in (0, 1):
         return False, "1 (oui) ou 0 (non)"
     if key == "FICHEALERTE_SCAN_SEC" and not 60 <= value <= 3600:
         return False, "entre 60 et 3600 secondes"
@@ -1793,6 +1795,8 @@ def _coerce_advanced_value(key: str, value):
         return False, "entre 60 et 3600 secondes"
     if key in ("FICHEALERTE_CALM_LEVEL1", "FICHEALERTE_CALM_LEVEL2") and not 0 <= value <= 5:
         return False, "entre 0 (désactivé) et 5 % de prix"
+    if key == "TESTANA_NET_PTS" and not 1 <= value <= 12:
+        return False, "entre 1 et 12 points"
     if key == "FICHEALERTE_NET_PTS" and not 1 <= value <= 12:
         return False, "entre 1 et 12 points"
     if key == "FICHEALERTE_CONFIRM" and not 1 <= value <= 5:
@@ -4396,7 +4400,67 @@ def testana_etat(email: str = Depends(require_user)):
     ouverts = [{"id": i.get("id"), "ticker": i.get("ticker"), "sens": i.get("direction"), "profil": (i.get("test_ana") or {}).get("profil"),
                 "stop_pct": i.get("sl_pct"), "inval": (i.get("test_ana") or {}).get("inval"), "ouvert_ts": i.get("opened_at")} for i in ta.items_test(("opening", "open"))]
     return {"ok": True, "actif": bool(int(float(ta.c("TESTANA_ON")))), "symboles": ta.symbols(), "etat": ta.etat, "ouverts": ouverts, "scan_sec": ta.c("TESTANA_SCAN_SEC"),
-            "regle": "Paper seulement. Vert de la fiche pour un sens → trade au marché ; stop sur « Idée fausse » ; sortie si la fiche devient rouge ; durée maximale du profil."}
+            "regle": "Paper seulement. Vert de la fiche pour un sens (ou avantage net, non rouge) → trade au marché ; stop sur « Idée fausse » ; sortie si la fiche devient rouge ; durée maximale du profil."}
+
+
+_TF_CACHE = {"ts": 0.0, "d": None}
+
+
+def _tf_stats(rows):
+    """v4.681 : statistiques d un groupe de trades Test fiche (net de frais)."""
+    n = len(rows)
+    if not n:
+        return {"n": 0, "gagnants_pct": None, "net": 0.0, "moyen": None, "evenements": 0}
+    nets = [float(r["net"]) for r in rows]
+    ev = {(r["ticker"], r["sens"], int(float(r["ouvert_ts"] or 0) // 21600)) for r in rows}      # evenements distincts : meme actif, meme sens, meme tranche de 6 h
+    return {"n": n, "gagnants_pct": round(sum(1 for x in nets if x > 0) / n * 100), "net": round(sum(nets), 2), "moyen": round(sum(nets) / n, 3), "evenements": len(ev)}
+
+
+@app.get("/api/testfiche/tableau")
+def testfiche_tableau(email: str = Depends(require_user)):
+    """v4.681 : onglet « Test fiche » (lecture seule) : trades ouverts, historique et statistiques du module « Test Analyse Actifs » (paper seulement). Cache 20 s."""
+    now = time.time()
+    if _TF_CACHE["d"] is not None and now - _TF_CACHE["ts"] < 20:
+        return _TF_CACHE["d"]
+    ta = getattr(bot.manual, "testana", None)
+    if ta is None:
+        return {"ok": False}
+    ouverts = []
+    for i in ta.items_test(("opening", "open", "closing")):
+        pub = bot.manual.public(i)
+        t = i.get("test_ana") or {}
+        ouverts.append({"id": i.get("id"), "ticker": i.get("ticker"), "sens": i.get("direction"), "profil": t.get("profil"), "declencheur": t.get("declencheur") or "vert",
+                        "couleur": t.get("couleur"), "score": t.get("score"), "entree": i.get("entry_price"), "prix": pub.get("price") or i.get("last_price"), "move_pct": pub.get("move_pct"),
+                        "pnl": pub.get("pnl"), "stop_pct": i.get("sl_pct"), "inval": t.get("inval"), "ouvert_ts": i.get("opened_at"), "max_hold_h": i.get("max_hold_h")})
+    hist = []
+    try:
+        for r in db.manual_history(6000, "paper"):
+            d = r["data"]
+            if not d.get("test_ana") or r["status"] in ("cancelled", "expired", "failed"):
+                continue
+            t = d["test_ana"]
+            fe = float(d.get("fees_est") or 0) or float(d.get("notional_usd") or 0) * 0.0009
+            pnl = d.get("pnl")
+            net = (float(pnl) - fe) if pnl is not None else None
+            if net is None:
+                continue
+            hist.append({"id": r["id"], "ticker": d.get("ticker"), "sens": d.get("direction"), "profil": t.get("profil"), "declencheur": t.get("declencheur") or "vert",
+                         "couleur": t.get("couleur"), "score": t.get("score"), "entree": d.get("entry_price"), "sortie": d.get("exit_price"), "net": round(net, 3),
+                         "motif": d.get("reason"), "ouvert_ts": d.get("opened_at"), "ferme_ts": d.get("closed_at"), "pic_pct": d.get("peak_pct"), "creux_pct": d.get("trough_pct"),
+                         "tendances": t.get("tendances"), "score_autre": t.get("score_autre")})
+    except Exception as e:
+        return {"ok": False, "erreur": f"{type(e).__name__}: {e}"}
+    hist.sort(key=lambda x: float(x.get("ferme_ts") or 0), reverse=True)
+    def grp(key):
+        g = {}
+        for r in hist:
+            g.setdefault(str(r.get(key) or "—"), []).append(r)
+        return {k: _tf_stats(v) for k, v in sorted(g.items())}
+    out = {"ok": True, "actif": bool(int(float(ta.c("TESTANA_ON")))), "net_actif": bool(int(float(ta.c("TESTANA_NET_ON")))), "ouverts": ouverts, "historique": hist[:400],
+           "stats": {"total": _tf_stats(hist), "declencheur": grp("declencheur"), "couleur": grp("couleur"), "profil": grp("profil"), "sens": grp("sens"), "actif_": grp("ticker")},
+           "etat": ta.etat, "scan_sec": ta.c("TESTANA_SCAN_SEC"), "max_open": ta.c("TESTANA_MAX_OPEN"), "cooldown_h": ta.c("TESTANA_COOLDOWN_H")}
+    _TF_CACHE.update({"ts": now, "d": out})
+    return out
 
 
 @app.get("/api/fichealerte/etat")

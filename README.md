@@ -2720,6 +2720,33 @@ Demande : un bouton qui permet de choisir un actif et donne tendances (haussièr
 - Fiche, correctif 11 (fiche BTC de 00:30) : règle uniforme, un obstacle (support / résistance) doit avoir au moins 2 contacts sur tous les cadres de temps pour « peu de place », la cassure et l'invalidation. Mesuré sur les 14 fiches du banc : aucune couleur ni aucun score modifié, 0 problème.
 - Fiche, correctif 12 (fiche BTC du 19/12 20:46, marché en range) : l'« Idée fausse » est au moins à 1 ATR H1 du prix (réglage `invalid_min_atr` du profil, 1,0 par défaut) ; si le niveau de zone est plus proche, la fiche affiche la distance minimale et rappelle le niveau de zone. Aucune couleur ni score modifié ; banc de contrôle : 17 fiches, 0 problème, avec un contrôle dédié.
 
+## v4.682 — Test Analyse Actifs : ouverture aussi sur « avantage net » (paper) — 01/01/2027
+
+**Changement de règle demandé (« go tout », 01/01)** : le module paper « Test Analyse Actifs » ouvre maintenant un trade dans **deux** cas :
+1. **« vert »** (inchangé) : la fiche de l'actif est verte pour un sens (un seul sens vert) ;
+2. **« avantage net »** (nouveau) : aucun sens n'est vert, mais un sens a un score supérieur d'**au moins `TESTANA_NET_PTS` points (3 par défaut, comme l'alerte de la fiche)** à celui de l'autre sens et sa couleur n'est pas rouge (donc orange).
+
+Même gestion dans les deux cas : stop sur « Idée fausse » de la fiche, sortie si la fiche devient rouge pour ce sens, durée maximale du profil (Tendance/Swing 72 h si Daily + H4 + H1 + M15 alignés, sinon Scalp/Auto zone 6 h). **Paper seulement, jamais de live.**
+
+**Marquage** : chaque trade porte son **déclencheur** (« vert » ou « avantage net »), la couleur et le score à l'ouverture, le score de l'autre sens. L'onglet « 🧪 Test fiche » (v4.681) les sépare en statistiques et en filtre, pour comparer.
+
+**Limites relevées** (à ta demande : « à chaque situation ») : `TESTANA_MAX_OPEN` 4 → **8**, `TESTANA_COOLDOWN_H` 4 h → **2 h** (si tes réglages affichent encore 4 / 4 h, ce sont des valeurs enregistrées : modifie-les dans CONFIG). Un seul trade Test par actif à la fois.
+
+**Réglages** : `TESTANA_NET_ON` (1 ; 0 = seulement le vert), `TESTANA_NET_PTS` (3,0).
+
+**Attention** : plus de trades = plus de frais (≈ 0,05 $ par trade à 60 $). Constat exploratoire antérieur : le vert n'a pas fait mieux que l'orange sur un petit échantillon ; c'est ce que cette comparaison doit trancher. Juger à partir de 40 événements par déclencheur et par sens, jamais sur quelques trades. Aucun effet sur les modes Scalp, Auto zone, Tendance, Swing ni sur les trades live.
+
+## v4.681 — Onglet « 🧪 Test fiche » (suivi et historique du module Test Analyse Actifs) — 01/01/2027
+
+**Aucune règle de trading changée** : le module « Test Analyse Actifs » (paper seulement, jamais de live) ouvre toujours un trade quand la fiche d'un actif suivi est verte pour un sens ; stop sur « Idée fausse » ; sortie si la fiche devient rouge ; durée maximale selon le profil. Ce qui est nouveau : il a son propre onglet au lieu d'un panneau dans Trading Manuel.
+
+**Contenu de l'onglet** (actualisation automatique toutes les 30 s, en pause si l'onglet est masqué) :
+- **Statistiques** : total, par déclencheur, par couleur à l'ouverture, par profil (Tendance/Swing, Scalp/Auto zone), par sens et par actif ; trades, gagnants %, net de frais, moyenne, et **événements distincts** (même actif, même sens, même tranche de 6 h) : c'est la vraie taille d'échantillon. Exploratoire : juger à partir de 40 événements, par déclencheur et par sens.
+- **Trades ouverts** : actif, sens, profil, déclencheur, fiche (couleur et score), entrée, prix, gain, P/L, stop, heure d'ouverture.
+- **Historique** (400 derniers, filtres déclencheur et sens, export CSV) : couleur et score à l'ouverture, entrée, sortie, net, motif, pic, creux, tendances Daily/H4/H1/M15 à l'ouverture.
+
+Nouveau point d'accès `/api/testfiche/tableau` (lecture seule, cache 20 s). Les trades Test restent aussi dans l'historique général de Trading Manuel.
+
 ## v4.680 — Repère « calme » sur les trades LIVE perdants (information seule) — 30/12/2026
 
 **Pourquoi** : le #3292 (PAXG short, −3,69 $) a été coupé à −0,82 % de prix, 2 minutes avant le plus haut ; le prix n'est revenu à l'entrée que 2 h plus tard et le stop de 1,4 % n'a jamais été touché. Le bot t'avertissait déjà quand la couleur de la fiche changeait ; il ne disait rien quand elle ne changeait pas, c'est-à-dire quand la situation était inchangée.

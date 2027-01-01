@@ -50,7 +50,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 
 // ── API CLIENT ───────────────────────────────────────────────
 const API = window.location.origin;
-const UI_VERSION = "4.680";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
+const UI_VERSION = "4.682";      // v4.464 : version de la PAGE (affichee dans la carte Scalp) pour verifier que index.html est bien a jour
 
 async function apiCall(path, method="GET", body=null, token=null) {
   const headers = { "Content-Type": "application/json" };
@@ -1864,6 +1864,86 @@ function TestAnaEtat({ token }) {      // v4.660 : état du module « Test Analy
   );
 }
 
+function TestFicheTab({ token }) {      // v4.681 : onglet « Test fiche » : trades ouverts + historique + statistiques du module « Test Analyse Actifs » (paper seulement, lecture seule)
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [fDecl, setFDecl] = useState("");
+  const [fSens, setFSens] = useState("");
+  const [auto, setAuto] = useState(true);
+  const [upd, setUpd] = useState(null);
+  const load = async () => {
+    setBusy(true); setErr("");
+    try { const r = await apiCall("/api/testfiche/tableau","GET",null,token); setD(r); setUpd(new Date()); } catch(e) { setErr(e.message); }
+    setBusy(false);
+  };
+  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (!auto) return;
+    const id = setInterval(() => { if (!document.hidden) load(); }, 30000);
+    return () => clearInterval(id);
+  }, [auto]);
+  const col = c => c==="vert"?"#4ade80":c==="rouge"?"#f87171":c==="orange"?"#fbbf24":"#64748b";
+  const f2 = v => (v===null||v===undefined||isNaN(v)) ? "—" : (Math.round(v*100)/100).toString().replace(".",",");
+  const money = v => (v===null||v===undefined||isNaN(v)) ? "—" : (v>=0?"+":"\u2212")+Math.abs(v).toFixed(2).replace(".",",")+" $";
+  const pc = v => v>0?"#4ade80":v<0?"#f87171":"#94a3b8";
+  const hist = ((d&&d.historique)||[]).filter(h => (!fDecl||h.declencheur===fDecl) && (!fSens||h.sens===fSens));
+  const st = (d&&d.stats)||{};
+  const bloc = (titre, g) => <div style={{background:"#0f172a",border:"1px solid #1e293b",borderRadius:8,padding:"6px 10px",minWidth:190}}>
+    <div style={{fontSize:11,fontWeight:700,color:"#e2e8f0",marginBottom:4}}>{titre}</div>
+    {Object.keys(g||{}).length===0 && <div style={{fontSize:11,color:"#64748b"}}>—</div>}
+    {Object.entries(g||{}).map(([k,v])=><div key={k} style={{fontSize:11,color:"#cbd5e1"}}><b>{k}</b> · {v.n} trade{v.n>1?"s":""} ({v.evenements} évén.) · {v.gagnants_pct}% gagnants · <span style={{color:pc(v.net)}}>{money(v.net)}</span> · moy. {money(v.moyen)}</div>)}
+  </div>;
+  const exporter = () => {
+    const rows = hist.map(h => ({id:h.id, actif:h.ticker, sens:h.sens, profil:h.profil, declencheur:h.declencheur, couleur:h.couleur, score:h.score, score_autre_sens:h.score_autre,
+      ouverture:h.ouvert_ts?new Date(h.ouvert_ts*1000).toISOString():"", fermeture:h.ferme_ts?new Date(h.ferme_ts*1000).toISOString():"", entree:h.entree, sortie:h.sortie, net:h.net, motif:h.motif,
+      pic_pct:h.pic_pct, creux_pct:h.creux_pct, daily:(h.tendances||{}).d1||"", h4:(h.tendances||{}).h4||"", h1:(h.tendances||{}).h1||"", m15:(h.tendances||{}).m15||""}));
+    if (rows.length) downloadCsv(rows, "test_fiche_"+new Date().toISOString().slice(0,10)+".csv");
+  };
+  const th = {textAlign:"left",padding:"3px 6px",color:"#64748b",fontWeight:600,borderBottom:"1px solid #1e293b",whiteSpace:"nowrap"};
+  const td = {padding:"3px 6px",borderBottom:"1px solid #0f172a",whiteSpace:"nowrap"};
+  return (
+    <div style={{padding:"10px 12px",color:"#cbd5e1"}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:8}}>
+        <span style={{fontSize:15,fontWeight:700,color:"#e2e8f0"}}>🧪 Test fiche</span>
+        <span style={{fontSize:11,color:"#64748b"}}>paper seulement · jamais de live · le bot ouvre un trade quand la fiche d'un actif suivi est verte{d&&d.net_actif?" ou qu'un sens est très favorable":""} · stop sur « Idée fausse » · sortie si la fiche devient rouge</span>
+        <button onClick={load} disabled={busy} style={{...MT.btn("#334155","#e2e8f0"),padding:"2px 8px",fontSize:11}}>{busy?"…":"Actualiser"}</button>
+        <label style={{fontSize:11,color:"#94a3b8"}}><input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)}/> Auto 30 s</label>
+        {upd && <span style={{fontSize:10,color:"#64748b"}}>mise à jour {upd.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</span>}
+      </div>
+      {err && <div style={{color:"#f87171",fontSize:12}}>{err}</div>}
+      {d && !d.ok && <div style={{color:"#f87171",fontSize:12}}>Module indisponible {d.erreur||""}</div>}
+      {d && d.ok && <>
+        <div style={{fontSize:11,marginBottom:8}}>{d.actif ? "🟢 Module actif" : "⚪ Module désactivé (TESTANA_ON = 0)"} · dernier passage {d.etat&&d.etat.scan_ts?Math.round((Date.now()/1000-d.etat.scan_ts)/60)+" min":"—"} (toutes les {Math.round((d.scan_sec||300)/60)} min) · max {d.max_open} ouverts · délai {d.cooldown_h} h · {(d.etat&&d.etat.ouvertures)||0} ouverture(s) depuis le démarrage</div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
+          {bloc("Total", {"tous":st.total})}
+          {bloc("Par déclencheur", st.declencheur)}
+          {bloc("Par couleur à l'ouverture", st.couleur)}
+          {bloc("Par profil", st.profil)}
+          {bloc("Par sens", st.sens)}
+          {bloc("Par actif", st.actif_)}
+        </div>
+        <div style={{fontSize:10,color:"#64748b",marginBottom:10}}>« évén. » = événements distincts (même actif, même sens, même tranche de 6 h) : la vraie taille d'échantillon. Exploratoire : juger à partir de 40 événements, par déclencheur et par sens.</div>
+        <div style={{fontSize:12,fontWeight:700,color:"#e2e8f0",marginBottom:4}}>Trades ouverts ({d.ouverts.length})</div>
+        {d.ouverts.length===0 ? <div style={{fontSize:11,color:"#64748b",marginBottom:10}}>Aucun trade Test ouvert.</div> :
+        <div style={{overflowX:"auto",marginBottom:10}}><table style={{fontSize:11,borderCollapse:"collapse",width:"100%"}}><thead><tr>{["#","Actif","Sens","Profil","Déclencheur","Fiche","Entrée","Prix","Gain prix","P/L","Stop","Ouvert"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead><tbody>
+          {d.ouverts.map(o=><tr key={o.id}><td style={td}>{o.id}</td><td style={td}><b>{o.ticker}</b></td><td style={td}>{o.sens}</td><td style={td}>{o.profil}</td><td style={td}>{o.declencheur}</td><td style={{...td,color:col(o.couleur)}}>{o.couleur} {o.score}</td><td style={td}>{o.entree}</td><td style={td}>{o.prix}</td><td style={{...td,color:pc(o.move_pct)}}>{o.move_pct!=null?f2(o.move_pct)+" %":"—"}</td><td style={{...td,color:pc(o.pnl)}}>{money(o.pnl)}</td><td style={td}>{o.stop_pct} %</td><td style={td}>{fmtTime(o.ouvert_ts)}</td></tr>)}
+        </tbody></table></div>}
+        <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:4}}>
+          <span style={{fontSize:12,fontWeight:700,color:"#e2e8f0"}}>Historique ({hist.length})</span>
+          <select style={{...MT.input,width:"auto"}} value={fDecl} onChange={e=>setFDecl(e.target.value)}><option value="">Tous les déclencheurs</option><option value="vert">vert</option><option value="avantage net">avantage net</option></select>
+          <select style={{...MT.input,width:"auto"}} value={fSens} onChange={e=>setFSens(e.target.value)}><option value="">Long + short</option><option value="long">long</option><option value="short">short</option></select>
+          <button onClick={exporter} style={{...MT.btn("#334155","#e2e8f0"),padding:"2px 8px",fontSize:11}}>Exporter CSV</button>
+        </div>
+        {hist.length===0 ? <div style={{fontSize:11,color:"#64748b"}}>Aucun trade Test fermé pour ce filtre.</div> :
+        <div style={{overflowX:"auto"}}><table style={{fontSize:11,borderCollapse:"collapse",width:"100%"}}><thead><tr>{["#","Actif","Sens","Profil","Déclencheur","Fiche","Ouvert","Fermé","Entrée","Sortie","Net","Pic","Creux","Motif"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead><tbody>
+          {hist.slice(0,200).map(h=><tr key={h.id}><td style={td}>{h.id}</td><td style={td}><b>{h.ticker}</b></td><td style={td}>{h.sens}</td><td style={td}>{h.profil}</td><td style={td}>{h.declencheur}</td><td style={{...td,color:col(h.couleur)}}>{h.couleur} {h.score}</td><td style={td}>{fmtTime(h.ouvert_ts)}</td><td style={td}>{fmtTime(h.ferme_ts)}</td><td style={td}>{h.entree}</td><td style={td}>{h.sortie}</td><td style={{...td,color:pc(h.net)}}>{money(h.net)}</td><td style={td}>{h.pic_pct!=null?f2(h.pic_pct)+" %":"—"}</td><td style={td}>{h.creux_pct!=null?f2(h.creux_pct)+" %":"—"}</td><td style={{...td,whiteSpace:"normal"}}>{h.motif}</td></tr>)}
+        </tbody></table></div>}
+      </>}
+    </div>
+  );
+}
+
 function CassureEtat({ token }) {      // v4.667 : état du module « Cassure de zone » (paper), lecture seule
   const [s, setS] = useState({open:false, d:null, busy:false, err:""});
   const load = async () => {
@@ -3225,6 +3305,7 @@ Confirmer ?`
     {id:"bilan_live",label:"🔴 Bilan Live"},
     {id:"volatilite",label:"📈 Volatilité"},
     {id:"tests",label:"🧪 TEST EN COURS"},      // v4.627
+    {id:"testfiche",label:"🧪 Test fiche"},      // v4.681
   ];
 
   return (
@@ -6660,6 +6741,7 @@ Confirmer ?`
       )}
 
       {/* BILAN */}
+      {tab==="testfiche" && <TestFicheTab token={token}/>}
       {tab==="tests" && (
         <div style={{padding:16,maxWidth:900}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10,gap:10}}>
